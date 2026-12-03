@@ -49,4 +49,13 @@
   <data name="Maximize" xml:space="preserve"><value>Maximize</value></data>
   <data name="Restore" xml:space="preserve"><value>Restore</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="UpdateBusy" xml:space="preserve"><value>Checking or downloading an update…</value></data>
+  <data name="UpdatePortableOnly" xml:space="preserve"><value>In-app updates are available in the portable EXE from GitHub Releases.</value></data>
+  <data name="UpdateCurrent" xml:space="preserve"><value>You already have the latest version.</value></data>
+  <data name="UpdateConfirm" xml:space="preserve"><value>Version {0} is available. Download it and restart Windows TrafficLight Preview?</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Downloading and verifying the update…</value></data>
+  <data name="UpdateError" xml:space="preserve"><value>Could not download or prepare the update. The current version is still available.</value></data>
+  <data name="UpdateInstallError" xml:space="preserve"><value>Could not apply the update. Try opening your current executable again.</value></data>
+  <data name="UpdateRecovery" xml:space="preserve"><value>Could not complete the update. The previous executable is available here: {0}</value></data>
 </root>

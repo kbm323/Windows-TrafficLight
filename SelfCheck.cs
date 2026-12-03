@@ -28,6 +28,7 @@ internal static class SelfCheck
             CheckSettings();
             CheckCaptionMovement();
             CheckClientOverlay();
+            CheckUpdater();
             return 0;
         }
         catch (InvalidOperationException)
@@ -87,5 +88,72 @@ internal static class SelfCheck
         Require(attached is { Left: 840, Top: 4, Right: 998, Bottom: 40 } && attached.Equals(translated));
         Require(WindowTracker.ToClientBounds(
             new Native.RECT(940, 98, 1098, 140), client, new Native.POINT(100, 100)) == null);
+    }
+
+    private static void CheckUpdater()
+    {
+        const string sha = "895221360edfed5e890210283e6a48b80ebe0a90f37e56fe2481063cde499106";
+        const string release = """
+            {"tag_name":"v1.0.4","draft":false,"prerelease":false,"assets":[
+              {"name":"TrafficLight.Preview.exe","state":"uploaded","size":52000000,
+              "browser_download_url":"https://github.com/kbm323/Windows-TrafficLight/releases/download/v1.0.4/TrafficLight.Preview.exe",
+              "digest":"sha256:895221360edfed5e890210283e6a48b80ebe0a90f37e56fe2481063cde499106"}]}
+            """;
+        var available = PreviewUpdater.ReadRelease(release, new Version(1, 0, 3));
+        Require(available?.Version == new Version(1, 0, 4) && available.Sha256 == sha);
+        Require(PreviewUpdater.ReadRelease(release, new Version(1, 0, 4)) == null);
+        Require(PreviewUpdater.ReadRelease(release, new Version(1, 0, 5)) == null);
+        Require(PreviewUpdater.HashMatches(Convert.FromHexString(sha), sha.ToUpperInvariant()));
+        Require(!PreviewUpdater.HashMatches(new byte[32], sha));
+        Require(RejectsRelease(release.Replace("github.com", "example.org")));
+        Require(RejectsRelease(release.Replace("sha256:", "sha1:")));
+        Require(RejectsRelease(release.Replace("52000000", "999999999")));
+        Require(RejectsRelease(release.Replace("\"prerelease\":false", "\"prerelease\":true")));
+
+        var temp = Directory.CreateTempSubdirectory("trafficlight-update-check-");
+        string target = Path.Combine(temp.FullName, "preview.exe");
+        string candidate = Path.Combine(temp.FullName, "candidate.exe");
+        string backup = Path.Combine(temp.FullName, "previous.exe");
+        try
+        {
+            File.WriteAllText(target, "old preview");
+            File.WriteAllText(candidate, "new preview");
+            int starts = 0;
+            try
+            {
+                PreviewUpdater.InstallAndRestart(target, temp.FullName, _ =>
+                {
+                    if (++starts == 1) throw new IOException("Test restart failure.");
+                });
+                Require(false);
+            }
+            catch (IOException)
+            {
+                Require(starts == 2 && File.ReadAllText(target) == "old preview" && !File.Exists(backup));
+            }
+            File.WriteAllText(candidate, "new preview");
+            PreviewUpdater.InstallAndRestart(target, temp.FullName, _ => {});
+            Require(File.ReadAllText(target) == "new preview" && File.ReadAllText(backup) == "old preview");
+        }
+        finally
+        {
+            File.Delete(target);
+            File.Delete(candidate);
+            File.Delete(backup);
+            temp.Delete();
+        }
+    }
+
+    private static bool RejectsRelease(string json)
+    {
+        try
+        {
+            PreviewUpdater.ReadRelease(json, new Version(1, 0, 3));
+            return false;
+        }
+        catch (InvalidDataException)
+        {
+            return true;
+        }
     }
 }

@@ -18,11 +18,14 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem enabledItem = new();
     private readonly ToolStripMenuItem startupItem = new();
     private readonly ToolStripMenuItem settingsItem = new();
+    private readonly ToolStripMenuItem updateItem = new();
     private readonly ToolStripMenuItem exitItem = new();
+    private readonly CancellationTokenSource updateCancellation = new();
     private readonly ControlWindow control;
     private Preferences preferences;
     private SettingsForm? settings;
     private bool startupEnabled;
+    private bool updating;
     private bool exiting;
 
     public TrayApp(string? testProcess, bool openSettings)
@@ -36,8 +39,9 @@ internal sealed class TrayApp : ApplicationContext
         enabledItem.Click += (_, _) => SetEnabled(!enabledItem.Checked);
         startupItem.Click += (_, _) => ChangeStartup(!startupEnabled);
         settingsItem.Click += (_, _) => OpenSettings();
+        updateItem.Click += async (_, _) => await CheckForUpdatesAsync();
         exitItem.Click += (_, _) => ExitThread();
-        menu.Items.AddRange([enabledItem, settingsItem, startupItem, new ToolStripSeparator(), exitItem]);
+        menu.Items.AddRange([enabledItem, settingsItem, startupItem, updateItem, new ToolStripSeparator(), exitItem]);
 
         trayIcon = TrafficLightRenderer.CreateTrayIcon(SystemInformation.SmallIconSize.Width * 2);
         tray = new NotifyIcon { Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
@@ -64,6 +68,7 @@ internal sealed class TrayApp : ApplicationContext
         enabledItem.Text = T("Enabled");
         settingsItem.Text = T("Settings");
         startupItem.Text = T("StartWindows");
+        UpdateMenu();
         exitItem.Text = T("Exit");
         enabledItem.Checked = preferences.Enabled;
         startupItem.Checked = startupEnabled;
@@ -72,6 +77,51 @@ internal sealed class TrayApp : ApplicationContext
         if (!preferences.Enabled) tracker.Stop();
         tracker.Configure(preferences);
         if (preferences.Enabled) tracker.Start();
+    }
+
+    private void UpdateMenu()
+    {
+        updateItem.Text = T(updating ? "UpdateBusy" : "CheckForUpdates");
+        updateItem.Enabled = !updating && testProcess == null;
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (updating || exiting) return;
+        if (!PreviewUpdater.SupportsSelfUpdate)
+        {
+            Notify("UpdatePortableOnly", ToolTipIcon.Info);
+            return;
+        }
+
+        updating = true;
+        UpdateMenu();
+        try
+        {
+            var update = await PreviewUpdater.CheckAsync(updateCancellation.Token);
+            if (exiting) return;
+            if (update == null)
+            {
+                Notify("UpdateCurrent", ToolTipIcon.Info);
+                return;
+            }
+            if (MessageBox.Show(string.Format(T("UpdateConfirm"), update.Version), Texts.Product,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
+
+            Notify("UpdateDownloading", ToolTipIcon.Info);
+            await PreviewUpdater.PrepareAsync(update, updateCancellation.Token);
+            if (!exiting) ExitThread();
+        }
+        catch (Exception error) when (PreviewUpdater.IsUpdateError(error))
+        {
+            if (!exiting) ShowError("UpdateError", error);
+        }
+        finally
+        {
+            updating = false;
+            if (!exiting) UpdateMenu();
+        }
     }
 
     private void SetEnabled(bool enabled)
@@ -156,6 +206,8 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (exiting) return;
         exiting = true;
+        updateCancellation.Cancel();
+        updateCancellation.Dispose();
         settings?.Dispose();
         tracker.Dispose();
         tray.Visible = false;
