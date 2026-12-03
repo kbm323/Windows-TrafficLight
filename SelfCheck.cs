@@ -34,6 +34,7 @@ internal static class SelfCheck
             Require(WindowTracker.HoldCaptionColor(4000, 4499));
             Require(!WindowTracker.HoldCaptionColor(4000, 4500));
             CheckExplorerCaption();
+            CheckSpecialCaptions();
             CheckDragPlacement();
             CheckZoomTransition();
             CheckUpdater();
@@ -153,6 +154,30 @@ internal static class SelfCheck
         title.CloseState = 0;
         title.Minimize.Left = 2000;
         Require(WindowTracker.ExplorerCaptionBounds(title, visible, 1, out _, out _).IsEmpty);
+    }
+
+    private static void CheckSpecialCaptions()
+    {
+        const long topmost = Native.WS_EX_TOPMOST;
+        Require(WindowTracker.IsFloatingChromiumPlayer("Chrome_WidgetWin_1", Native.WS_CAPTION, topmost));
+        Require(!WindowTracker.IsFloatingChromiumPlayer("Chrome_WidgetWin_1", Native.WS_CAPTION, 0));
+        Require(!WindowTracker.IsFloatingChromiumPlayer("Chrome_WidgetWin_1", Native.WS_MAXIMIZEBOX, topmost));
+        Require(!WindowTracker.IsFloatingChromiumPlayer("EVA_Window_Dblclk", Native.WS_CAPTION, topmost));
+        long buttons = Native.WS_SYSMENU | Native.WS_MINIMIZEBOX | Native.WS_MAXIMIZEBOX;
+        Require(WindowTracker.IsKakaoCaption("EVA_Window_Dblclk", buttons));
+        Require(!WindowTracker.IsKakaoCaption("EVA_Window_Dblclk", Native.WS_POPUP));
+
+        var visible = new Native.RECT(4329, 413, 4819, 1251);
+        var title = new Native.TITLEBARINFOEX
+        {
+            Minimize = new(4745, 419, 4769, 443),
+            Maximize = new(4767, 419, 4791, 443),
+            Close = new(4789, 419, 4813, 443),
+        };
+        var cover = WindowTracker.KakaoCaptionBounds(title, visible, 1);
+        Require(cover is { Left: 4731, Top: 419, Right: 4815, Bottom: 443 });
+        title.Maximize.Left -= 8;
+        Require(WindowTracker.KakaoCaptionBounds(title, visible, 1).IsEmpty);
     }
 
     private static void CheckUpdater()

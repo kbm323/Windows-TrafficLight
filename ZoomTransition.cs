@@ -141,7 +141,7 @@ internal static class ZoomTransition
         if (caption.Width < 20 || caption.Height < 10 || !from.Contains(caption) || !GetWindowPlacement(target, ref placement))
             return Fallback;
 
-        Rectangle to = request.Maximized ? RestoreFrame(placement.NormalPosition, monitor, GetDpiForWindow(target)) : monitor.WorkingArea;
+        Rectangle to = request.Maximized ? RestoreFrame(target, placement.NormalPosition, monitor) : monitor.WorkingArea;
         if (to.Width < 160 || to.Height < 100 || (long)to.Width * to.Height > 16_000_000 ||
             !monitor.Bounds.Contains(to) || from == to) return Fallback;
 
@@ -206,11 +206,17 @@ internal static class ZoomTransition
         return ready();
     }
 
-    private static Rectangle RestoreFrame(RECT normal, Screen screen, uint dpi)
+    private static Rectangle RestoreFrame(IntPtr target, RECT normal, Screen screen)
     {
+        uint dpi = GetDpiForWindow(target);
         if (dpi == 0) return Rectangle.Empty;
         int x = screen.WorkingArea.Left - screen.Bounds.Left;
         int y = screen.WorkingArea.Top - screen.Bounds.Top;
+        var windowClass = new System.Text.StringBuilder(64);
+        if (GetClassName(target, windowClass, windowClass.Capacity) != 0 &&
+            WindowTracker.IsKakaoCaption(windowClass.ToString(), Style(target)))
+            return Rectangle.FromLTRB(normal.Left + x, normal.Top + y, normal.Right + x, normal.Bottom + y);
+
         int padding = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
         int side = Math.Max(0, GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + padding - 1);
         int bottom = Math.Max(0, GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + padding - 1);

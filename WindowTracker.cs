@@ -14,6 +14,7 @@ internal sealed class WindowTracker : IDisposable
 {
     private const int ImmediatePlacementMs = 120;
     private const int CaptionColorHoldMs = 500;
+    private enum CaptionSource { HitTest, Explorer, KakaoTalk }
 
     private sealed record Geometry(RECT Cover, float Scale, bool Maximized, bool CanMinimize, bool CanMaximize,
         bool CloseOnly, int CornerRadius, bool Topmost, RECT? DragReference);
@@ -367,8 +368,19 @@ internal sealed class WindowTracker : IDisposable
         if (elevated || excluded.Contains(name) || preferences.AllowOnly && !allowed.Contains(name)) return null;
         if (testProcess != null && !testProcess.Equals(name, StringComparison.OrdinalIgnoreCase)) return null;
 
+        bool kakao = name.Equals("KakaoTalk", StringComparison.OrdinalIgnoreCase);
+        bool topmost = (ex & WS_EX_TOPMOST) != 0;
+        if (kakao || topmost && (style & WS_MAXIMIZEBOX) == 0)
+        {
+            var windowClass = new System.Text.StringBuilder(64);
+            if (GetClassName(hwnd, windowClass, windowClass.Capacity) == 0) return null;
+            string className = windowClass.ToString();
+            if (IsFloatingChromiumPlayer(className, style, ex)) return null;
+            if (kakao && !IsKakaoCaption(className, style)) return null;
+        }
+
         bool caption = (style & WS_CAPTION) == WS_CAPTION;
-        if (!caption && !knownFrameless.Contains(name) && !allowed.Contains(name)) return null;
+        if (!caption && !kakao && !knownFrameless.Contains(name) && !allowed.Contains(name)) return null;
 
         RECT frame;
         RECT? dragReference = null;
@@ -394,8 +406,11 @@ internal sealed class WindowTracker : IDisposable
 
         RECT cover;
         bool hasMin, hasMax;
+        var captionSource = kakao ? CaptionSource.KakaoTalk
+            : name.Equals("explorer", StringComparison.OrdinalIgnoreCase) && caption && (style & WS_SYSMENU) != 0
+                ? CaptionSource.Explorer : CaptionSource.HitTest;
         var probe = GetProbe(hwnd, visible, ProbeKey.FromFrame(pid, dpi, maximized, caption, frame, visible, coversMonitor),
-            name.Equals("explorer", StringComparison.OrdinalIgnoreCase) && caption && (style & WS_SYSMENU) != 0);
+            captionSource);
         if (probe is { Found: true })
         {
             cover = new RECT(visible.Right + probe.Relative.Left, visible.Top + probe.Relative.Top,
@@ -406,7 +421,7 @@ internal sealed class WindowTracker : IDisposable
         else
         {
             // Some standard captions are drawn by DWM and have no button hit-test codes.
-            if (!caption || coversMonitor || (style & WS_SYSMENU) == 0 || probe is null or { TimedOut: true }) return null;
+            if (kakao || !caption || coversMonitor || (style & WS_SYSMENU) == 0 || probe is null or { TimedOut: true }) return null;
             if (DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, out RECT b, Marshal.SizeOf<RECT>()) != 0) return null;
             if (b.Width < 20 * scale || b.Height < 10 * scale) return null;
             if (!GetWindowRect(hwnd, out RECT wr)) return null;
@@ -433,8 +448,18 @@ internal sealed class WindowTracker : IDisposable
         return new Geometry(cover, scale, maximized, canMin, canMax,
             CloseOnly: !hasMin && !hasMax,
             CornerRadius: CornerRadius(hwnd, maximized, scale) ,
-            Topmost: (ex & WS_EX_TOPMOST) != 0,
+            Topmost: topmost,
             DragReference: dragReference);
+    }
+
+    internal static bool IsFloatingChromiumPlayer(string className, long style, long ex) =>
+        (ex & WS_EX_TOPMOST) != 0 && (style & WS_MAXIMIZEBOX) == 0 &&
+        className.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal);
+
+    internal static bool IsKakaoCaption(string className, long style)
+    {
+        const long captionButtons = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        return className == "EVA_Window_Dblclk" && (style & captionButtons) == captionButtons;
     }
 
     private int CornerRadius(IntPtr hwnd, bool maximized, float scale)
@@ -507,7 +532,7 @@ internal sealed class WindowTracker : IDisposable
 
     // ---------------------------------------------------------------- caption button discovery
 
-    private Probe? GetProbe(IntPtr hwnd, RECT frame, ProbeKey key, bool explorerCaption)
+    private Probe? GetProbe(IntPtr hwnd, RECT frame, ProbeKey key, CaptionSource source)
     {
         var slot = (hwnd, key.Maximized);
         probes.TryGetValue(slot, out var cached);
@@ -517,22 +542,46 @@ internal sealed class WindowTracker : IDisposable
             return cached;
         if (moving.Contains(hwnd) && cached is { Found: false } && age < 150) return null;
 
-        var probe = (explorerCaption ? ReadExplorerCaption(hwnd, frame, key) : null) ?? RunProbe(hwnd, frame, key);
+        var measured = source == CaptionSource.HitTest ? null : ReadTitleBar(hwnd, frame, key, source);
+        var probe = measured ?? (source == CaptionSource.KakaoTalk
+            ? new Probe(key, default, false, false, Environment.TickCount64) : RunProbe(hwnd, frame, key));
         if (!probe.Found && sameState) probe = probe with { Misses = cached!.Misses + 1 };
         probes[slot] = probe;
         return probe;
     }
 
-    private static Probe? ReadExplorerCaption(IntPtr hwnd, RECT visible, ProbeKey key)
+    private static Probe? ReadTitleBar(IntPtr hwnd, RECT visible, ProbeKey key, CaptionSource source)
     {
         var title = new TITLEBARINFOEX { Size = Marshal.SizeOf<TITLEBARINFOEX>() };
         if (SendMessageTimeout(hwnd, WM_GETTITLEBARINFOEX, IntPtr.Zero, ref title,
-            SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 18, out _) == IntPtr.Zero) return null;
+            SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, source == CaptionSource.KakaoTalk ? 35u : 18u, out _) == IntPtr.Zero)
+            return null;
 
         var cover = ExplorerCaptionBounds(title, visible, key.Dpi / 96f, out bool hasMin, out bool hasMax);
+        if (source == CaptionSource.KakaoTalk)
+            cover = hasMin && hasMax && !cover.IsEmpty ? KakaoCaptionBounds(title, visible, key.Dpi / 96f) : default;
         if (cover.IsEmpty) return null;
         return new Probe(key, new RECT(cover.Left - visible.Right, cover.Top - visible.Top,
             cover.Right - visible.Right, cover.Bottom - visible.Top), hasMin, hasMax, Environment.TickCount64);
+    }
+
+    internal static RECT KakaoCaptionBounds(TITLEBARINFOEX title, RECT visible, float scale)
+    {
+        RECT close = title.Close;
+        if (Math.Abs(close.Width - 24 * scale) > 3 * scale ||
+            Math.Abs(close.Height - 24 * scale) > 3 * scale ||
+            Math.Abs(visible.Right - close.Right - 6 * scale) > 3 * scale ||
+            Math.Abs(close.Top - visible.Top - 6 * scale) > 3 * scale ||
+            Math.Abs(close.Left - title.Maximize.Left - 22 * scale) > 3 * scale ||
+            Math.Abs(title.Maximize.Left - title.Minimize.Left - 22 * scale) > 3 * scale)
+            return default;
+
+        // KakaoTalk reports a 22-DIP pitch, but its three visible buttons use 28 DIP.
+        int center = close.Left + close.Width / 2;
+        int left = center - (int)Math.Round(70 * scale);
+        int right = center + (int)Math.Round(14 * scale);
+        return left >= visible.Left && right <= visible.Right
+            ? new RECT(left, close.Top, right, close.Bottom) : default;
     }
 
     internal static RECT ExplorerCaptionBounds(TITLEBARINFOEX title, RECT visible, float scale, out bool hasMin, out bool hasMax)
