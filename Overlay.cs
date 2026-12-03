@@ -19,6 +19,7 @@ internal sealed class Overlay : IDisposable
 
     /// <summary>Last sampled title bar colour (tracker thread only).</summary>
     public Color? Background { get; set; }
+    public OverlayState? LastState => lastSent;
 
     private readonly object gate = new();
     private OverlayState? pending;
@@ -255,7 +256,7 @@ internal sealed class Overlay : IDisposable
                 shown = true;
                 PlaceAboveTarget();
             }
-            else if (s.Active && previous is { Active: false })
+            else if (s.Active && previous != null && (!previous.Active || s.Maximized != previous.Maximized))
             {
                 PlaceAboveTarget();
             }

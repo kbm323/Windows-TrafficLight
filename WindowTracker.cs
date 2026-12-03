@@ -34,8 +34,9 @@ internal sealed class WindowTracker : IDisposable
     private static readonly OverlayState Hidden = new(false, default, Color.Empty, false, false, false, false, false, 0, 1, false);
 
     private readonly Dictionary<IntPtr, Overlay> overlays = new();
-    private readonly Dictionary<IntPtr, Probe> probes = new();
+    private readonly Dictionary<(IntPtr Window, bool Maximized), Probe> probes = new();
     private readonly Dictionary<uint, (string Name, bool Elevated)> processes = new();
+    private readonly Dictionary<IntPtr, long> transitionUntil = new();
     private readonly HashSet<IntPtr> moving = new();
     private readonly HashSet<IntPtr> resampleSoon = new();
     private readonly HashSet<IntPtr> retryProbeSoon = new();
@@ -117,6 +118,7 @@ internal sealed class WindowTracker : IDisposable
         foreach (var overlay in overlays.Values) overlay.Dispose();
         overlays.Clear();
         probes.Clear();
+        transitionUntil.Clear();
         moving.Clear();
         resampleSoon.Clear();
         retryProbeSoon.Clear();
@@ -179,12 +181,28 @@ internal sealed class WindowTracker : IDisposable
                 ExpireFailedProbe(hwnd);
                 SyncWindow(hwnd, resample: true);
                 return;
+            case EVENT_SYSTEM_MINIMIZEEND:
+                if (overlays.ContainsKey(hwnd))
+                    transitionUntil[hwnd] = Environment.TickCount64 + 120;
+                break;
             case EVENT_OBJECT_LOCATIONCHANGE:
                 if (moving.Contains(hwnd))
                 {
                     SyncWindow(hwnd, resample: false);
                 }
-                else if (overlays.ContainsKey(hwnd) || hwnd == foreground || probes.ContainsKey(hwnd))
+                else if (overlays.TryGetValue(hwnd, out var overlay))
+                {
+                    long now = Environment.TickCount64;
+                    if (overlay.LastState is { Visible: true } last && last.Maximized != IsZoomed(hwnd))
+                        transitionUntil[hwnd] = now + 120;
+                    if (transitionUntil.TryGetValue(hwnd, out long until) && until >= now)
+                        SyncWindow(hwnd, resample: false);
+
+                    // The frame can still be changing when the first location event arrives.
+                    locationChanges.Add(hwnd);
+                    locationTimer.Start();
+                }
+                else if (hwnd == foreground || probes.ContainsKey((hwnd, false)) || probes.ContainsKey((hwnd, true)))
                 {
                     locationChanges.Add(hwnd);
                     locationTimer.Start();
@@ -227,8 +245,9 @@ internal sealed class WindowTracker : IDisposable
 
     private void ExpireFailedProbe(IntPtr hwnd)
     {
-        if (probes.TryGetValue(hwnd, out var cached) && !cached.Found)
-            probes.Remove(hwnd);
+        var slot = (hwnd, IsZoomed(hwnd));
+        if (probes.TryGetValue(slot, out var cached) && !cached.Found)
+            probes.Remove(slot);
     }
 
     private void SyncAll(bool resampleAll)
@@ -248,8 +267,8 @@ internal sealed class WindowTracker : IDisposable
 
         foreach (var hwnd in overlays.Keys.Where(h => !seen.Contains(h) || !IsWindow(h)).ToList())
             Forget(hwnd);
-        foreach (var hwnd in probes.Keys.Where(h => !seen.Contains(h)).ToList())
-            probes.Remove(hwnd);
+        foreach (var slot in probes.Keys.Where(key => !seen.Contains(key.Window)).ToList())
+            probes.Remove(slot);
         // PIDs get reused, so forget the elevation of processes that no longer own a window.
         foreach (var pid in processes.Keys.Where(p => !pids.Contains(p)).ToList())
             processes.Remove(pid);
@@ -258,7 +277,9 @@ internal sealed class WindowTracker : IDisposable
     private void Forget(IntPtr hwnd)
     {
         if (overlays.Remove(hwnd, out var overlay)) overlay.Dispose();
-        probes.Remove(hwnd);
+        probes.Remove((hwnd, false));
+        probes.Remove((hwnd, true));
+        transitionUntil.Remove(hwnd);
         moving.Remove(hwnd);
         resampleSoon.Remove(hwnd);
         retryProbeSoon.Remove(hwnd);
@@ -349,7 +370,8 @@ internal sealed class WindowTracker : IDisposable
 
         RECT cover;
         bool hasMin, hasMax;
-        var probe = GetProbe(hwnd, visible, ProbeKey.FromFrame(pid, dpi, maximized, caption, frame, visible, coversMonitor));
+        var probe = GetProbe(hwnd, visible, ProbeKey.FromFrame(pid, dpi, maximized, caption, frame, visible, coversMonitor),
+            name.Equals("explorer", StringComparison.OrdinalIgnoreCase) && caption && (style & WS_SYSMENU) != 0);
         if (probe is { Found: true })
         {
             cover = new RECT(visible.Right + probe.Relative.Left, visible.Top + probe.Relative.Top,
@@ -359,8 +381,7 @@ internal sealed class WindowTracker : IDisposable
         }
         else
         {
-            // Windows whose caption buttons are drawn by DWM (e.g. File Explorer) don't answer
-            // WM_NCHITTEST with button codes, but DWM knows where it drew them.
+            // Some standard captions are drawn by DWM and have no button hit-test codes.
             if (!caption || coversMonitor || (style & WS_SYSMENU) == 0 || probe is null or { TimedOut: true }) return null;
             if (DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, out RECT b, Marshal.SizeOf<RECT>()) != 0) return null;
             if (b.Width < 20 * scale || b.Height < 10 * scale) return null;
@@ -462,19 +483,58 @@ internal sealed class WindowTracker : IDisposable
 
     // ---------------------------------------------------------------- caption button discovery
 
-    private Probe? GetProbe(IntPtr hwnd, RECT frame, ProbeKey key)
+    private Probe? GetProbe(IntPtr hwnd, RECT frame, ProbeKey key, bool explorerCaption)
     {
-        probes.TryGetValue(hwnd, out var cached);
+        var slot = (hwnd, key.Maximized);
+        probes.TryGetValue(slot, out var cached);
         long age = cached == null ? long.MaxValue : Environment.TickCount64 - cached.Time;
         bool sameState = cached?.Key == key;
         if (sameState && (cached!.Found || age < RetryDelay(cached.Misses)))
             return cached;
         if (moving.Contains(hwnd) && cached is { Found: false } && age < 150) return null;
 
-        var probe = RunProbe(hwnd, frame, key);
+        var probe = (explorerCaption ? ReadExplorerCaption(hwnd, frame, key) : null) ?? RunProbe(hwnd, frame, key);
         if (!probe.Found && sameState) probe = probe with { Misses = cached!.Misses + 1 };
-        probes[hwnd] = probe;
+        probes[slot] = probe;
         return probe;
+    }
+
+    private static Probe? ReadExplorerCaption(IntPtr hwnd, RECT visible, ProbeKey key)
+    {
+        var title = new TITLEBARINFOEX { Size = Marshal.SizeOf<TITLEBARINFOEX>() };
+        if (SendMessageTimeout(hwnd, WM_GETTITLEBARINFOEX, IntPtr.Zero, ref title,
+            SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 18, out _) == IntPtr.Zero) return null;
+
+        var cover = ExplorerCaptionBounds(title, visible, key.Dpi / 96f, out bool hasMin, out bool hasMax);
+        if (cover.IsEmpty) return null;
+        return new Probe(key, new RECT(cover.Left - visible.Right, cover.Top - visible.Top,
+            cover.Right - visible.Right, cover.Bottom - visible.Top), hasMin, hasMax, Environment.TickCount64);
+    }
+
+    internal static RECT ExplorerCaptionBounds(TITLEBARINFOEX title, RECT visible, float scale, out bool hasMin, out bool hasMax)
+    {
+        static bool Reported(RECT b, uint state) =>
+            !b.IsEmpty && (state & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_OFFSCREEN)) == 0;
+
+        hasMin = Reported(title.Minimize, title.MinimizeState);
+        hasMax = Reported(title.Maximize, title.MaximizeState);
+        RECT close = title.Close;
+        if (!Reported(close, title.CloseState)) return default;
+
+        RECT cover = close;
+        foreach (var b in new[] { hasMax ? title.Maximize : close, hasMin ? title.Minimize : close })
+        {
+            if (b.Right < cover.Left - 2 * scale || b.Right > close.Right ||
+                Math.Abs(b.Top - close.Top) > 2 * scale || Math.Abs(b.Bottom - close.Bottom) > 2 * scale)
+                return default;
+            cover = new RECT(Math.Min(cover.Left, b.Left), Math.Min(cover.Top, b.Top),
+                cover.Right, Math.Max(cover.Bottom, b.Bottom));
+        }
+
+        return cover.Left >= visible.Left && cover.Right >= visible.Right - 38 * scale &&
+            cover.Right <= visible.Right + 2 * scale && cover.Top >= visible.Top - 16 * scale &&
+            cover.Top <= visible.Top + 12 * scale && cover.Width <= 240 * scale &&
+            cover.Height >= 10 * scale && cover.Height <= 60 * scale ? cover : default;
     }
 
     private static long RetryDelay(int misses) => Math.Min(2000L << Math.Min(misses, 5), 60_000);

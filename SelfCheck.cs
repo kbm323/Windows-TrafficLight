@@ -29,6 +29,7 @@ internal static class SelfCheck
             Require(Version.TryParse(Texts.Version, out var displayedVersion) && displayedVersion.Revision == -1);
             CheckSettings();
             CheckCaptionMovement();
+            CheckExplorerCaption();
             CheckDragPlacement();
             CheckUpdater();
             return 0;
@@ -87,6 +88,26 @@ internal static class SelfCheck
         var moved = Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1300, 850));
         Require(moved is { Left: 1140, Top: 154, Right: 1298, Bottom: 190 });
         Require(Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1301, 850)).Equals(cover));
+    }
+
+    private static void CheckExplorerCaption()
+    {
+        // Maximized Explorer on a monitor with a top work-area inset.
+        var visible = new Native.RECT(0, 24, 2560, 1440);
+        var title = new Native.TITLEBARINFOEX
+        {
+            Minimize = new(2419, 24, 2466, 53),
+            Maximize = new(2466, 24, 2512, 53),
+            Close = new(2512, 24, 2560, 53),
+        };
+        Require(System.Runtime.InteropServices.Marshal.SizeOf<Native.TITLEBARINFOEX>() == 140);
+        var cover = WindowTracker.ExplorerCaptionBounds(title, visible, 1, out bool min, out bool max);
+        Require(min && max && cover is { Left: 2419, Top: 24, Right: 2560, Bottom: 53 });
+        title.CloseState = Native.STATE_SYSTEM_OFFSCREEN;
+        Require(WindowTracker.ExplorerCaptionBounds(title, visible, 1, out _, out _).IsEmpty);
+        title.CloseState = 0;
+        title.Minimize.Left = 2000;
+        Require(WindowTracker.ExplorerCaptionBounds(title, visible, 1, out _, out _).IsEmpty);
     }
 
     private static void CheckUpdater()

@@ -35,6 +35,15 @@ internal static class Native
         public uint dwHoverTime;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TITLEBARINFOEX
+    {
+        public int Size;
+        public RECT TitleBar;
+        public uint TitleBarState, ReservedState, MinimizeState, MaximizeState, HelpState, CloseState;
+        public RECT TitleBarElement, Reserved, Minimize, Maximize, Help, Close;
+    }
+
     // Window styles
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
@@ -61,6 +70,7 @@ internal static class Native
     public const int WM_CAPTURECHANGED = 0x0215;
     public const int WM_SYSCOMMAND = 0x0112;
     public const int WM_POPUPSYSTEMMENU = 0x0313;
+    public const int WM_GETTITLEBARINFOEX = 0x033F;
     public const int WM_APP = 0x8000;
     public const int MA_NOACTIVATE = 3;
 
@@ -90,6 +100,8 @@ internal static class Native
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
     public const int OBJID_WINDOW = 0;
+    public const uint STATE_SYSTEM_INVISIBLE = 0x8000;
+    public const uint STATE_SYSTEM_OFFSCREEN = 0x10000;
 
     // SetWindowPos
     public static readonly IntPtr HWND_TOP = IntPtr.Zero;
@@ -142,6 +154,7 @@ internal static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string? className, string windowName);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] public static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, IntPtr wParam, ref TITLEBARINFOEX lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT tme);
