@@ -44,6 +44,14 @@ internal static class Native
         public RECT TitleBarElement, Reserved, Minimize, Maximize, Help, Close;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public int Length, Flags, ShowCommand;
+        public POINT MinPosition, MaxPosition;
+        public RECT NormalPosition;
+    }
+
     // Window styles
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
@@ -81,6 +89,7 @@ internal static class Native
     public const int SC_DRAGMOVE = 0xF012;
 
     // Hit-test results
+    public const int HTTRANSPARENT = -1;
     public const int HTMINBUTTON = 8;
     public const int HTMAXBUTTON = 9;
     public const int HTCLOSE = 20;
@@ -114,7 +123,10 @@ internal static class Native
     public const uint SWP_NOOWNERZORDER = 0x0200;
 
     public const int SW_HIDE = 0;
+    public const int SW_MAXIMIZE = 3;
     public const int SW_SHOWNOACTIVATE = 4;
+    public const int SW_SHOWNA = 8;
+    public const int SW_RESTORE = 9;
     public const uint GW_HWNDPREV = 3;
     public const uint GW_OWNER = 4;
     public const uint GA_ROOT = 2;
@@ -143,6 +155,8 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
+    [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
@@ -157,6 +171,10 @@ internal static class Native
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] public static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, IntPtr wParam, ref TITLEBARINFOEX lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool GetSystemParameter(uint action, uint param, out int value, uint flags);
     [DllImport("user32.dll")] public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT tme);
     [DllImport("user32.dll")] public static extern IntPtr SetCapture(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
@@ -174,6 +192,7 @@ internal static class Native
 
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);

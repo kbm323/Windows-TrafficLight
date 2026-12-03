@@ -6,6 +6,11 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--self-check"]) return SelfCheck.Run();
+        if (args is ["--animate-zoom", var request])
+        {
+            ApplicationConfiguration.Initialize();
+            return ZoomTransition.Run(request);
+        }
         if (args is ["--apply-update", var exe, var oldPid, var staging, var sha] && int.TryParse(oldPid, out int parent))
             return PreviewUpdater.Apply(exe, parent, staging, sha);
 

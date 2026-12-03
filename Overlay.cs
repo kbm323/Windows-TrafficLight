@@ -44,6 +44,33 @@ internal sealed class Overlay : IDisposable
         return new RECT(cover.Left + dx, cover.Top + dy, cover.Right + dx, cover.Bottom + dy);
     }
 
+    internal static bool PaintLayer(IntPtr handle, Bitmap bitmap, int x, int y)
+    {
+        IntPtr screen = GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero) return false;
+        IntPtr mem = IntPtr.Zero, hbmp = IntPtr.Zero, old = IntPtr.Zero;
+        try
+        {
+            mem = CreateCompatibleDC(screen);
+            if (mem == IntPtr.Zero) return false;
+            hbmp = bitmap.GetHbitmap(Color.FromArgb(0));
+            old = SelectObject(mem, hbmp);
+            if (old == IntPtr.Zero || old == new IntPtr(-1)) return false;
+            var dst = new POINT(x, y);
+            var size = new SIZE(bitmap.Width, bitmap.Height);
+            var src = new POINT(0, 0);
+            var blend = new BLENDFUNCTION { SourceConstantAlpha = 255, AlphaFormat = 1 };
+            return UpdateLayeredWindow(handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
+        }
+        finally
+        {
+            if (old != IntPtr.Zero && old != new IntPtr(-1)) SelectObject(mem, old);
+            if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
+            if (mem != IntPtr.Zero) DeleteDC(mem);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
     /// <summary>Called from the tracker thread. Coalesces bursts of updates into one repaint.</summary>
     public void Update(OverlayState state)
     {
@@ -282,25 +309,7 @@ internal sealed class Overlay : IDisposable
             if (s == null || !s.Visible || Handle == IntPtr.Zero) return;
 
             using var bmp = TrafficLightRenderer.Render(s, buttons, pressed, groupHover);
-            IntPtr screen = GetDC(IntPtr.Zero);
-            IntPtr mem = CreateCompatibleDC(screen);
-            IntPtr hbmp = bmp.GetHbitmap(Color.FromArgb(0));
-            IntPtr old = SelectObject(mem, hbmp);
-            try
-            {
-                var dst = new POINT(s.Bounds.Left, s.Bounds.Top);
-                var size = new SIZE(bmp.Width, bmp.Height);
-                var src = new POINT(0, 0);
-                var blend = new BLENDFUNCTION { BlendOp = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-                UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
-            }
-            finally
-            {
-                SelectObject(mem, old);
-                DeleteObject(hbmp);
-                DeleteDC(mem);
-                ReleaseDC(IntPtr.Zero, screen);
-            }
+            PaintLayer(Handle, bmp, s.Bounds.Left, s.Bounds.Top);
         }
 
         private int HitButton(Point p)
@@ -387,7 +396,8 @@ internal sealed class Overlay : IDisposable
                         PostMessage(owner.Target, WM_SYSCOMMAND, (IntPtr)SC_MINIMIZE, IntPtr.Zero);
                         break;
                     case ButtonKind.Zoom:
-                        ToggleZoom();
+                        if (state == null || !ZoomTransition.TryStart(owner.Target, state))
+                            ToggleZoom();
                         break;
                 }
             }

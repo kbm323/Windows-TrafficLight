@@ -35,6 +35,7 @@ internal static class SelfCheck
             Require(!WindowTracker.HoldCaptionColor(4000, 4500));
             CheckExplorerCaption();
             CheckDragPlacement();
+            CheckZoomTransition();
             CheckUpdater();
             return 0;
         }
@@ -122,6 +123,16 @@ internal static class SelfCheck
         var moved = Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1300, 850));
         Require(moved is { Left: 1140, Top: 154, Right: 1298, Bottom: 190 });
         Require(Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1301, 850)).Equals(cover));
+    }
+
+    private static void CheckZoomTransition()
+    {
+        var normal = new Rectangle(200, 150, 800, 500);
+        var expanded = new Rectangle(0, 24, 2400, 1300);
+        Require(ZoomTransition.Interpolate(normal, expanded, 0) == normal);
+        Require(ZoomTransition.Interpolate(normal, expanded, 0.5) == new Rectangle(100, 87, 1600, 900));
+        Require(ZoomTransition.Interpolate(normal, expanded, 1) == expanded);
+        Require(ZoomTransition.Interpolate(expanded, normal, 0.5) == ZoomTransition.Interpolate(normal, expanded, 0.5));
     }
 
     private static void CheckExplorerCaption()
