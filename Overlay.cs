@@ -6,9 +6,9 @@ namespace TrafficLight;
 /// <summary>
 /// One traffic-light overlay attached to one target window.
 ///
-/// The overlay uses client coordinates when it fits within a supported target's client
-/// area, and an owned popup otherwise. Both cross-process relationships can share input
-/// queues, so each overlay has its own thread to isolate a stalled application.
+/// An owned popup stays above the target's rendered content. The cross-process owner
+/// relationship can share input queues, so each overlay has its own thread to isolate
+/// a stalled application.
 /// </summary>
 internal sealed class Overlay : IDisposable
 {
@@ -16,7 +16,6 @@ internal sealed class Overlay : IDisposable
     private const int WM_APP_CLOSE = WM_APP + 2;
 
     public IntPtr Target { get; }
-    public bool ClientAttachmentRequested { get; }
 
     /// <summary>Last sampled title bar colour (tracker thread only).</summary>
     public Color? Background { get; set; }
@@ -28,13 +27,20 @@ internal sealed class Overlay : IDisposable
     private bool disposed;
     private IntPtr hwnd;
 
-    public Overlay(IntPtr target, bool topmost, bool attachToClient)
+    public Overlay(IntPtr target, bool topmost)
     {
         Target = target;
-        ClientAttachmentRequested = attachToClient;
         var thread = new Thread(() => Run(topmost)) { IsBackground = true, Name = $"Overlay {target:X}" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    internal static RECT MovePlacement(RECT cover, RECT reference, RECT live)
+    {
+        if (reference.Width != live.Width || reference.Height != live.Height) return cover;
+        int dx = live.Left - reference.Left;
+        int dy = live.Top - reference.Top;
+        return new RECT(cover.Left + dx, cover.Top + dy, cover.Right + dx, cover.Bottom + dy);
     }
 
     /// <summary>Called from the tracker thread. Coalesces bursts of updates into one repaint.</summary>
@@ -107,7 +113,6 @@ internal sealed class Overlay : IDisposable
         private OverlayState? state;
         private LightButton[] buttons = Array.Empty<LightButton>();
         private bool shown;
-        private bool attached;
         private bool topmost;
         private bool tracking;
         private bool groupHover;
@@ -121,28 +126,16 @@ internal sealed class Overlay : IDisposable
         public void Create(IntPtr target, bool topmost)
         {
             this.topmost = topmost;
-            attached = owner.ClientAttachmentRequested && HasMatchingDpiContext(target);
-            try
+            CreateHandle(new CreateParams
             {
-                CreateHandle(CreateParameters(target));
-            }
-            catch (System.ComponentModel.Win32Exception) when (attached && Handle == IntPtr.Zero)
-            {
-                attached = false;
-                CreateHandle(CreateParameters(target));
-            }
+                Caption = "TrafficLight",
+                Style = unchecked((int)WS_POPUP),
+                ExStyle = (int)(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (topmost ? WS_EX_TOPMOST : 0)),
+                Parent = target, // owner, since this is a popup
+                Width = 1,
+                Height = 1,
+            });
         }
-
-        private CreateParams CreateParameters(IntPtr target) => new()
-        {
-            Caption = "TrafficLight",
-            Style = unchecked((int)(attached ? WS_CHILD : WS_POPUP)),
-            ExStyle = (int)(WS_EX_LAYERED | WS_EX_NOACTIVATE |
-                (attached ? WS_EX_NOPARENTNOTIFY : WS_EX_TOOLWINDOW | (topmost ? WS_EX_TOPMOST : 0))),
-            Parent = target,
-            Width = 1,
-            Height = 1,
-        };
 
         protected override void WndProc(ref Message m)
         {
@@ -214,6 +207,9 @@ internal sealed class Overlay : IDisposable
         private void Apply(OverlayState s)
         {
             var previous = state;
+            if (s.DragReference is RECT reference && s.Maximized == IsZoomed(owner.Target) &&
+                GetDpiForWindow(owner.Target) / 96f == s.Scale && GetWindowRect(owner.Target, out var live))
+                s = s with { Bounds = MovePlacement(s.Bounds, reference, live) };
             state = s;
             bool wasPressed = pressed >= 0;
             if (pressed >= 0 && (previous?.Bounds.Equals(s.Bounds) != true ||
@@ -233,23 +229,19 @@ internal sealed class Overlay : IDisposable
                 return;
             }
 
-            RECT bounds = LocalBounds(s);
             if (shown && !wasPressed && previous is { Visible: true } &&
                 previous.Bounds.Width == s.Bounds.Width && previous.Bounds.Height == s.Bounds.Height &&
-                (previous with { Bounds = s.Bounds, ClientBounds = s.ClientBounds }) == s)
+                (previous with { Bounds = s.Bounds, DragReference = s.DragReference }) == s)
             {
-                // Windows moves child overlays with their parent. Their bitmap and relative position are unchanged.
-                if (bounds.Equals(LocalBounds(previous))) return;
-                if (SetWindowPos(Handle, IntPtr.Zero, bounds.Left, bounds.Top, 0, 0,
+                // The existing bitmap can be moved without repainting the buttons.
+                if (s.Bounds.Equals(previous.Bounds)) return;
+                if (SetWindowPos(Handle, IntPtr.Zero, s.Bounds.Left, s.Bounds.Top, 0, 0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) return;
             }
 
             buttons = TrafficLightRenderer.Layout(s);
 
-            if (attached)
-                SetWindowPos(Handle, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height,
-                    SWP_NOZORDER | SWP_NOACTIVATE);
-            else if (s.Topmost != topmost)
+            if (s.Topmost != topmost)
             {
                 topmost = s.Topmost;
                 SetWindowPos(Handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -269,16 +261,9 @@ internal sealed class Overlay : IDisposable
             }
         }
 
-        private RECT LocalBounds(OverlayState s) => attached ? s.ClientBounds ?? s.Bounds : s.Bounds;
-
         /// <summary>Puts the overlay directly above its target, never above unrelated windows.</summary>
         private void PlaceAboveTarget()
         {
-            if (attached)
-            {
-                SetWindowPos(Handle, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                return;
-            }
             IntPtr prev = GetWindow(owner.Target, GW_HWNDPREV);
             if (prev == Handle) return;
 
@@ -306,10 +291,7 @@ internal sealed class Overlay : IDisposable
                 var size = new SIZE(bmp.Width, bmp.Height);
                 var src = new POINT(0, 0);
                 var blend = new BLENDFUNCTION { BlendOp = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-                if (attached)
-                    UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
-                else
-                    UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
+                UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
             }
             finally
             {

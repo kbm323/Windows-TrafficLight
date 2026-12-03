@@ -25,9 +25,11 @@ internal static class SelfCheck
             Require(Preferences.ProcessNames(" Chrome.EXE; ChatGPT\r\nchrome ").SetEquals(["chrome", "chatgpt"]));
             Require(Texts.Get("Settings", Texts.CultureFor("ko")) == "설정");
             Require(Texts.Get("Settings", Texts.CultureFor("en")) == "Settings");
+            Require(Texts.Product == "Windows TrafficLight" && Texts.Get("About", Texts.CultureFor("ko")) == "정보");
+            Require(Version.TryParse(Texts.Version, out var displayedVersion) && displayedVersion.Revision == -1);
             CheckSettings();
             CheckCaptionMovement();
-            CheckClientOverlay();
+            CheckDragPlacement();
             CheckUpdater();
             return 0;
         }
@@ -78,16 +80,13 @@ internal static class SelfCheck
         Require(key != WindowTracker.ProbeKey.FromFrame(10, 96, false, true, moved, clippedBelow, false));
     }
 
-    private static void CheckClientOverlay()
+    private static void CheckDragPlacement()
     {
-        var client = new Native.RECT(0, 0, 1000, 700);
-        var attached = WindowTracker.ToClientBounds(
-            new Native.RECT(940, 104, 1098, 140), client, new Native.POINT(100, 100));
-        var translated = WindowTracker.ToClientBounds(
-            new Native.RECT(1140, 154, 1298, 190), client, new Native.POINT(300, 150));
-        Require(attached is { Left: 840, Top: 4, Right: 998, Bottom: 40 } && attached.Equals(translated));
-        Require(WindowTracker.ToClientBounds(
-            new Native.RECT(940, 98, 1098, 140), client, new Native.POINT(100, 100)) == null);
+        var cover = new Native.RECT(940, 104, 1098, 140);
+        var frame = new Native.RECT(100, 100, 1100, 800);
+        var moved = Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1300, 850));
+        Require(moved is { Left: 1140, Top: 154, Right: 1298, Bottom: 190 });
+        Require(Overlay.MovePlacement(cover, frame, new Native.RECT(300, 150, 1301, 850)).Equals(cover));
     }
 
     private static void CheckUpdater()
@@ -101,6 +100,9 @@ internal static class SelfCheck
             """;
         var available = PreviewUpdater.ReadRelease(release, new Version(1, 0, 3));
         Require(available?.Version == new Version(1, 0, 4) && available.Sha256 == sha);
+        Require(available?.Download.AbsolutePath.EndsWith("/TrafficLight.Preview.exe", StringComparison.Ordinal) == true);
+        var renamed = PreviewUpdater.ReadRelease(release.Replace("TrafficLight.Preview.exe", "WindowsTrafficLight.exe"), new Version(1, 0, 3));
+        Require(renamed?.Download.AbsolutePath.EndsWith("/WindowsTrafficLight.exe", StringComparison.Ordinal) == true);
         Require(PreviewUpdater.ReadRelease(release, new Version(1, 0, 4)) == null);
         Require(PreviewUpdater.ReadRelease(release, new Version(1, 0, 5)) == null);
         Require(PreviewUpdater.HashMatches(Convert.FromHexString(sha), sha.ToUpperInvariant()));

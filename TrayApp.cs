@@ -19,6 +19,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem startupItem = new();
     private readonly ToolStripMenuItem settingsItem = new();
     private readonly ToolStripMenuItem updateItem = new();
+    private readonly ToolStripMenuItem aboutItem = new();
     private readonly ToolStripMenuItem exitItem = new();
     private readonly CancellationTokenSource updateCancellation = new();
     private readonly ControlWindow control;
@@ -40,8 +41,10 @@ internal sealed class TrayApp : ApplicationContext
         startupItem.Click += (_, _) => ChangeStartup(!startupEnabled);
         settingsItem.Click += (_, _) => OpenSettings();
         updateItem.Click += async (_, _) => await CheckForUpdatesAsync();
+        aboutItem.Click += (_, _) => MessageBox.Show(string.Format(T("AboutVersion"), Texts.Version),
+            Texts.Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
         exitItem.Click += (_, _) => ExitThread();
-        menu.Items.AddRange([enabledItem, settingsItem, startupItem, updateItem, new ToolStripSeparator(), exitItem]);
+        menu.Items.AddRange([enabledItem, settingsItem, startupItem, updateItem, aboutItem, new ToolStripSeparator(), exitItem]);
 
         trayIcon = TrafficLightRenderer.CreateTrayIcon(SystemInformation.SmallIconSize.Width * 2);
         tray = new NotifyIcon { Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
@@ -69,6 +72,7 @@ internal sealed class TrayApp : ApplicationContext
         settingsItem.Text = T("Settings");
         startupItem.Text = T("StartWindows");
         UpdateMenu();
+        aboutItem.Text = T("About");
         exitItem.Text = T("Exit");
         enabledItem.Checked = preferences.Enabled;
         startupItem.Checked = startupEnabled;

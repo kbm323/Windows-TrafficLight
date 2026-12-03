@@ -1,4 +1,4 @@
-# Builds a self-contained preview executable and packages it in dist\installer.
+# Builds a self-contained executable and packages it in dist\installer.
 # Usage: .\build-installer.ps1 [-Version 1.2.3]
 param([string]$Version)
 
@@ -28,7 +28,7 @@ Write-Host "Compiling installer..."
 & $iscc /Q "/DAppVersion=$Version" "$root\installer\TrafficLight.iss"
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
-$setup = Get-Item "$root\dist\installer\WindowsTrafficLight-Preview-Setup-$Version.exe"
+$setup = Get-Item "$root\dist\installer\WindowsTrafficLight-Setup-$Version.exe"
 $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
 Write-Host ("Done: {0} ({1:N1} MB)" -f $setup.FullName, ($setup.Length / 1MB))
 Write-Host "SHA256: $hash"

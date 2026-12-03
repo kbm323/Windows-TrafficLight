@@ -53,7 +53,9 @@
   <data name="UpdateBusy" xml:space="preserve"><value>Checking or downloading an update…</value></data>
   <data name="UpdatePortableOnly" xml:space="preserve"><value>In-app updates are available in the portable EXE from GitHub Releases.</value></data>
   <data name="UpdateCurrent" xml:space="preserve"><value>You already have the latest version.</value></data>
-  <data name="UpdateConfirm" xml:space="preserve"><value>Version {0} is available. Download it and restart Windows TrafficLight Preview?</value></data>
+  <data name="UpdateConfirm" xml:space="preserve"><value>Version {0} is available. Download it and restart Windows TrafficLight?</value></data>
+  <data name="About" xml:space="preserve"><value>About</value></data>
+  <data name="AboutVersion" xml:space="preserve"><value>Version {0}</value></data>
   <data name="UpdateDownloading" xml:space="preserve"><value>Downloading and verifying the update…</value></data>
   <data name="UpdateError" xml:space="preserve"><value>Could not download or prepare the update. The current version is still available.</value></data>
   <data name="UpdateInstallError" xml:space="preserve"><value>Could not apply the update. Try opening your current executable again.</value></data>

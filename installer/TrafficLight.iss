@@ -5,8 +5,8 @@
   #define AppVersion "1.0.0"
 #endif
 
-#define AppName "Windows TrafficLight Preview"
-#define AppExe "TrafficLight.Preview.exe"
+#define AppName "Windows TrafficLight"
+#define AppExe "WindowsTrafficLight.exe"
 #define AppUrl "https://github.com/kbm323/Windows-TrafficLight"
 #define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
 #define RunValue "WindowsTrafficLight.Preview"
@@ -23,7 +23,7 @@ AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\Windows TrafficLight Preview
+DefaultDirName={localappdata}\Programs\kbm323\Windows TrafficLight
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -32,7 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist\installer
-OutputBaseFilename=WindowsTrafficLight-Preview-Setup-{#AppVersion}
+OutputBaseFilename=WindowsTrafficLight-Setup-{#AppVersion}
 SetupIconFile=..\assets\TrafficLight.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -50,8 +50,8 @@ ptbr.StartupTask=Iniciar automaticamente com o Windows
 en.StartupTask=Start automatically with Windows
 ptbr.LaunchApp=Abrir o Windows TrafficLight agora
 en.LaunchApp=Launch Windows TrafficLight now
-ptbr.ClosePreview=Feche a versão de testes pelo ícone da bandeja antes de continuar.
-en.ClosePreview=Exit Windows TrafficLight Preview from its tray icon before continuing.
+ptbr.CloseApp=Feche o Windows TrafficLight pelo ícone da bandeja antes de continuar.
+en.CloseApp=Exit Windows TrafficLight from its tray icon before continuing.
 
 [Tasks]
 Name: "startup"; Description: "{cm:StartupTask}"; Flags: unchecked
@@ -75,14 +75,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if FindWindowByWindowName('{#ControlWindow}') <> 0 then
-    Result := CustomMessage('ClosePreview');
+    Result := CustomMessage('CloseApp');
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := FindWindowByWindowName('{#ControlWindow}') = 0;
   if not Result then
-    MsgBox(CustomMessage('ClosePreview'), mbError, MB_OK);
+    MsgBox(CustomMessage('CloseApp'), mbError, MB_OK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

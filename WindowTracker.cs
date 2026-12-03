@@ -13,7 +13,7 @@ namespace TrafficLight;
 internal sealed class WindowTracker : IDisposable
 {
     private sealed record Geometry(RECT Cover, float Scale, bool Maximized, bool CanMinimize, bool CanMaximize,
-        bool CloseOnly, int CornerRadius, bool Topmost, RECT? ClientBounds);
+        bool CloseOnly, int CornerRadius, bool Topmost, RECT? DragReference);
 
     /// <summary>Caption button position learned through WM_NCHITTEST, relative to the frame's top-right corner.</summary>
     internal readonly record struct ProbeKey(uint Pid, uint Dpi, bool Maximized, bool Caption,
@@ -52,7 +52,6 @@ internal sealed class WindowTracker : IDisposable
     private IntPtr foreground;
     private readonly string? testProcess;
     private readonly HashSet<string> knownFrameless = Preferences.ProcessNames("ChatGPT, Codex, CodexBrowser, chrome, msedge");
-    private readonly HashSet<string> clientOverlayApps = Preferences.ProcessNames("chrome, ChatGPT");
     private HashSet<string> allowed = Preferences.ProcessNames("");
     private HashSet<string> excluded = Preferences.ProcessNames("");
     private Preferences preferences = new();
@@ -280,12 +279,9 @@ internal sealed class WindowTracker : IDisposable
             return;
         }
 
-        bool attachToClient = geo.ClientBounds.HasValue;
-        if (overlay == null || overlay.ClientAttachmentRequested != attachToClient)
+        if (overlay == null)
         {
-            var background = overlay?.Background;
-            overlay?.Dispose();
-            overlay = new Overlay(hwnd, geo.Topmost, attachToClient) { Background = background };
+            overlay = new Overlay(hwnd, geo.Topmost);
             overlays[hwnd] = overlay;
             resample = true;
         }
@@ -309,7 +305,7 @@ internal sealed class WindowTracker : IDisposable
             Scale: geo.Scale,
             Topmost: geo.Topmost,
             Design: preferences.Design,
-            ClientBounds: geo.ClientBounds));
+            DragReference: geo.DragReference));
     }
 
     private Geometry? Measure(IntPtr hwnd)
@@ -329,7 +325,14 @@ internal sealed class WindowTracker : IDisposable
         bool caption = (style & WS_CAPTION) == WS_CAPTION;
         if (!caption && !knownFrameless.Contains(name) && !allowed.Contains(name)) return null;
 
-        RECT frame = FrameBounds(hwnd);
+        RECT frame;
+        RECT? dragReference = null;
+        if (moving.Contains(hwnd) && GetWindowRect(hwnd, out var before))
+        {
+            frame = FrameBounds(hwnd);
+            if (GetWindowRect(hwnd, out var after) && before.Equals(after)) dragReference = before;
+        }
+        else frame = FrameBounds(hwnd);
         uint dpi = GetDpiForWindow(hwnd);
         if (dpi == 0) dpi = 96;
         float scale = dpi / 96f;
@@ -382,27 +385,11 @@ internal sealed class WindowTracker : IDisposable
         bool canMax = hasMax && (!hasSysMenu || (style & WS_MAXIMIZEBOX) != 0);
         if (!caption && (!canMin || !canMax)) return null;
 
-        RECT? clientBounds = null;
-        if (clientOverlayApps.Contains(name) && (ex & WS_EX_LAYOUTRTL) == 0 && HasMatchingDpiContext(hwnd))
-        {
-            var origin = new POINT();
-            if (GetClientRect(hwnd, out var client) && ClientToScreen(hwnd, ref origin))
-                clientBounds = ToClientBounds(cover, client, origin);
-        }
-
         return new Geometry(cover, scale, maximized, canMin, canMax,
             CloseOnly: !hasMin && !hasMax,
             CornerRadius: CornerRadius(hwnd, maximized, scale) ,
             Topmost: (ex & WS_EX_TOPMOST) != 0,
-            ClientBounds: clientBounds);
-    }
-
-    internal static RECT? ToClientBounds(RECT cover, RECT client, POINT origin)
-    {
-        var relative = new RECT(cover.Left - origin.X, cover.Top - origin.Y,
-            cover.Right - origin.X, cover.Bottom - origin.Y);
-        return relative.Left >= client.Left && relative.Top >= client.Top &&
-            relative.Right <= client.Right && relative.Bottom <= client.Bottom ? relative : null;
+            DragReference: dragReference);
     }
 
     private int CornerRadius(IntPtr hwnd, bool maximized, float scale)

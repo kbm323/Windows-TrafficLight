@@ -10,7 +10,9 @@ namespace TrafficLight;
 internal static class PreviewUpdater
 {
     private const string Repository = "kbm323/Windows-TrafficLight";
-    private const string AssetName = "TrafficLight.Preview.exe";
+    private const string AssetName = "WindowsTrafficLight.exe";
+    private const string LegacyAssetName = "TrafficLight.Preview.exe";
+    private const string LegacyProduct = "Windows TrafficLight Preview";
     private const string WorkerName = "TrafficLight.Update.exe";
     private const string CandidateName = "candidate.exe";
     private const string BackupName = "previous.exe";
@@ -18,7 +20,7 @@ internal static class PreviewUpdater
     private const long MaxAssetSize = 128L * 1024 * 1024;
     private static readonly HttpClient Http = new();
 
-    static PreviewUpdater() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Windows-TrafficLight-Preview");
+    static PreviewUpdater() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Windows-TrafficLight");
 
     internal sealed record Update(Version Version, Uri Download, long Size, string Sha256);
 
@@ -47,14 +49,16 @@ internal static class PreviewUpdater
             throw new InvalidDataException("Unexpected release metadata.");
         if (version <= current) return null;
 
-        var assets = release.GetProperty("assets").EnumerateArray()
-            .Where(asset => asset.GetProperty("name").GetString() == AssetName).ToArray();
+        var releaseAssets = release.GetProperty("assets");
+        var assets = releaseAssets.EnumerateArray().Where(asset => asset.GetProperty("name").GetString() == AssetName).ToArray();
+        if (assets.Length == 0)
+            assets = releaseAssets.EnumerateArray().Where(asset => asset.GetProperty("name").GetString() == LegacyAssetName).ToArray();
         if (assets.Length != 1 || assets[0].GetProperty("state").GetString() != "uploaded")
             throw new InvalidDataException("The release does not contain the expected executable.");
         var assetFile = assets[0];
         long size = assetFile.GetProperty("size").GetInt64();
         string digest = assetFile.GetProperty("digest").GetString() ?? "";
-        var download = new Uri($"https://github.com/{Repository}/releases/download/{tag}/{AssetName}");
+        var download = new Uri($"https://github.com/{Repository}/releases/download/{tag}/{assetFile.GetProperty("name").GetString()}");
         if (size <= 0 || size > MaxAssetSize || !digest.StartsWith("sha256:", StringComparison.Ordinal) ||
             !IsSha256(digest[7..]) ||
             !string.Equals(assetFile.GetProperty("browser_download_url").GetString(), download.AbsoluteUri, StringComparison.Ordinal))
@@ -232,7 +236,7 @@ internal static class PreviewUpdater
     private static Version ReadVersion(string exe)
     {
         var info = FileVersionInfo.GetVersionInfo(exe);
-        if (info.ProductName != Texts.Product || !Version.TryParse(info.ProductVersion?.Split('+')[0], out var version) ||
+        if (info.ProductName is not (Texts.Product or LegacyProduct) || !Version.TryParse(info.ProductVersion?.Split('+')[0], out var version) ||
             version.Build < 0)
             throw new InvalidDataException("Unexpected program identity.");
         return new Version(version.Major, version.Minor, version.Build);

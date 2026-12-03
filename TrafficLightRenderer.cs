@@ -30,7 +30,7 @@ internal sealed record OverlayState(
     float Scale,
     bool Topmost,
     CaptionDesign? Design = null,
-    Native.RECT? ClientBounds = null);
+    Native.RECT? DragReference = null);
 
 internal static class TrafficLightRenderer
 {

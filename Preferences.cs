@@ -77,7 +77,8 @@ internal sealed record Preferences
 
 internal static class Texts
 {
-    public const string Product = "Windows TrafficLight Preview";
+    public const string Product = "Windows TrafficLight";
+    public static string Version => typeof(Texts).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     private static readonly ResourceManager Strings = new("TrafficLight.Strings", typeof(Texts).Assembly);
     public static CultureInfo CultureFor(string language) => language == "auto"
         ? CultureInfo.InstalledUICulture
