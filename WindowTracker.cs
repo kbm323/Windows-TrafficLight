@@ -559,11 +559,26 @@ internal sealed class WindowTracker : IDisposable
 
         var cover = ExplorerCaptionBounds(title, visible, key.Dpi / 96f, out bool hasMin, out bool hasMax);
         if (source == CaptionSource.KakaoTalk)
-            cover = hasMin && hasMax && !cover.IsEmpty ? KakaoCaptionBounds(title, visible, key.Dpi / 96f) : default;
+        {
+            float scale = key.Dpi / 96f;
+            if (IsUnreportedKakaoChat(title, key.ClipTop, key.ClipRight, ExStyle(hwnd), GetWindow(hwnd, GW_OWNER)))
+            {
+                cover = KakaoButtonGroup(visible, scale, visible.Right - (int)Math.Round(18 * scale),
+                    visible.Top + (int)Math.Round(6 * scale), visible.Top + (int)Math.Round(30 * scale));
+                hasMin = hasMax = true;
+            }
+            else
+                cover = hasMin && hasMax && !cover.IsEmpty ? KakaoCaptionBounds(title, visible, scale) : default;
+        }
         if (cover.IsEmpty) return null;
         return new Probe(key, new RECT(cover.Left - visible.Right, cover.Top - visible.Top,
             cover.Right - visible.Right, cover.Bottom - visible.Top), hasMin, hasMax, Environment.TickCount64);
     }
+
+    internal static bool IsUnreportedKakaoChat(TITLEBARINFOEX title, int clipTop, int clipRight, long ex, IntPtr owner) =>
+        owner == IntPtr.Zero && (ex & WS_EX_ACCEPTFILES) != 0 && clipTop == 0 && clipRight == 0 &&
+        (title.MinimizeState | title.MaximizeState | title.CloseState) == 0 &&
+        title.Minimize.IsEmpty && title.Maximize.IsEmpty && title.Close.IsEmpty;
 
     internal static RECT KakaoCaptionBounds(TITLEBARINFOEX title, RECT visible, float scale)
     {
@@ -577,11 +592,15 @@ internal sealed class WindowTracker : IDisposable
             return default;
 
         // KakaoTalk reports a 22-DIP pitch, but its three visible buttons use 28 DIP.
-        int center = close.Left + close.Width / 2;
+        return KakaoButtonGroup(visible, scale, close.Left + close.Width / 2, close.Top, close.Bottom);
+    }
+
+    internal static RECT KakaoButtonGroup(RECT visible, float scale, int center, int top, int bottom)
+    {
         int left = center - (int)Math.Round(70 * scale);
         int right = center + (int)Math.Round(14 * scale);
-        return left >= visible.Left && right <= visible.Right
-            ? new RECT(left, close.Top, right, close.Bottom) : default;
+        return left >= visible.Left && right <= visible.Right && bottom <= visible.Bottom
+            ? new RECT(left, top, right, bottom) : default;
     }
 
     internal static RECT ExplorerCaptionBounds(TITLEBARINFOEX title, RECT visible, float scale, out bool hasMin, out bool hasMax)

@@ -62,6 +62,7 @@ internal static class Native
     public const long WS_MINIMIZEBOX = 0x00020000;
     public const long WS_MAXIMIZEBOX = 0x00010000;
     public const long WS_EX_TOPMOST = 0x00000008;
+    public const long WS_EX_ACCEPTFILES = 0x00000010;
     public const long WS_EX_TOOLWINDOW = 0x00000080;
     public const long WS_EX_LAYERED = 0x00080000;
     public const long WS_EX_NOACTIVATE = 0x08000000;

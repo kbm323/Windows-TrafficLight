@@ -178,6 +178,17 @@ internal static class SelfCheck
         Require(cover is { Left: 4731, Top: 419, Right: 4815, Bottom: 443 });
         title.Maximize.Left -= 8;
         Require(WindowTracker.KakaoCaptionBounds(title, visible, 1).IsEmpty);
+        var empty = new Native.TITLEBARINFOEX();
+        Require(WindowTracker.IsUnreportedKakaoChat(empty, 0, 0, Native.WS_EX_ACCEPTFILES, IntPtr.Zero));
+        Require(!WindowTracker.IsUnreportedKakaoChat(empty, 0, 2, Native.WS_EX_ACCEPTFILES, IntPtr.Zero));
+        Require(!WindowTracker.IsUnreportedKakaoChat(empty, 0, 0, 0, IntPtr.Zero));
+        Require(!WindowTracker.IsUnreportedKakaoChat(empty, 0, 0, Native.WS_EX_ACCEPTFILES, new IntPtr(1)));
+        Require(!WindowTracker.IsUnreportedKakaoChat(title, 0, 0, Native.WS_EX_ACCEPTFILES, IntPtr.Zero));
+        empty.CloseState = Native.STATE_SYSTEM_INVISIBLE;
+        Require(!WindowTracker.IsUnreportedKakaoChat(empty, 0, 0, Native.WS_EX_ACCEPTFILES, IntPtr.Zero));
+        var chat = new Native.RECT(3109, 460, 3584, 1100);
+        Require(WindowTracker.KakaoButtonGroup(chat, 1, 3566, 466, 490) is
+            { Left: 3496, Top: 466, Right: 3580, Bottom: 490 });
     }
 
     private static void CheckUpdater()
