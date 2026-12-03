@@ -30,6 +30,9 @@ internal static class SelfCheck
             Require(Version.TryParse(Texts.Version, out var displayedVersion) && displayedVersion.Revision == -1);
             CheckSettings();
             CheckCaptionMovement();
+            Require(WindowTracker.HoldCaptionColor(4000, 4000));
+            Require(WindowTracker.HoldCaptionColor(4000, 4499));
+            Require(!WindowTracker.HoldCaptionColor(4000, 4500));
             CheckExplorerCaption();
             CheckDragPlacement();
             CheckUpdater();

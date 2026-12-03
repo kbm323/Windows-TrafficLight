@@ -12,6 +12,9 @@ namespace TrafficLight;
 /// </summary>
 internal sealed class WindowTracker : IDisposable
 {
+    private const int ImmediatePlacementMs = 120;
+    private const int CaptionColorHoldMs = 500;
+
     private sealed record Geometry(RECT Cover, float Scale, bool Maximized, bool CanMinimize, bool CanMaximize,
         bool CloseOnly, int CornerRadius, bool Topmost, RECT? DragReference);
 
@@ -36,7 +39,7 @@ internal sealed class WindowTracker : IDisposable
     private readonly Dictionary<IntPtr, Overlay> overlays = new();
     private readonly Dictionary<(IntPtr Window, bool Maximized), Probe> probes = new();
     private readonly Dictionary<uint, (string Name, bool Elevated)> processes = new();
-    private readonly Dictionary<IntPtr, long> transitionUntil = new();
+    private readonly Dictionary<IntPtr, long> transitionStarted = new();
     private readonly HashSet<IntPtr> moving = new();
     private readonly HashSet<IntPtr> resampleSoon = new();
     private readonly HashSet<IntPtr> retryProbeSoon = new();
@@ -118,7 +121,7 @@ internal sealed class WindowTracker : IDisposable
         foreach (var overlay in overlays.Values) overlay.Dispose();
         overlays.Clear();
         probes.Clear();
-        transitionUntil.Clear();
+        transitionStarted.Clear();
         moving.Clear();
         resampleSoon.Clear();
         retryProbeSoon.Clear();
@@ -183,7 +186,7 @@ internal sealed class WindowTracker : IDisposable
                 return;
             case EVENT_SYSTEM_MINIMIZEEND:
                 if (overlays.ContainsKey(hwnd))
-                    transitionUntil[hwnd] = Environment.TickCount64 + 120;
+                    BeginTransition(hwnd, Environment.TickCount64);
                 break;
             case EVENT_OBJECT_LOCATIONCHANGE:
                 if (moving.Contains(hwnd))
@@ -194,8 +197,8 @@ internal sealed class WindowTracker : IDisposable
                 {
                     long now = Environment.TickCount64;
                     if (overlay.LastState is { Visible: true } last && last.Maximized != IsZoomed(hwnd))
-                        transitionUntil[hwnd] = now + 120;
-                    if (transitionUntil.TryGetValue(hwnd, out long until) && until >= now)
+                        BeginTransition(hwnd, now);
+                    if (transitionStarted.TryGetValue(hwnd, out long started) && now - started <= ImmediatePlacementMs)
                         SyncWindow(hwnd, resample: false);
 
                     // The frame can still be changing when the first location event arrives.
@@ -222,6 +225,14 @@ internal sealed class WindowTracker : IDisposable
         foreground = GetForegroundWindow();
         SyncAll(resampleAll: false);
     }
+
+    private void BeginTransition(IntPtr hwnd, long now)
+    {
+        transitionStarted[hwnd] = now;
+        QueueResample(hwnd);
+    }
+
+    internal static bool HoldCaptionColor(long started, long now) => now - started < CaptionColorHoldMs;
 
     private void QueueResample(IntPtr hwnd, bool retryProbe = false)
     {
@@ -279,7 +290,7 @@ internal sealed class WindowTracker : IDisposable
         if (overlays.Remove(hwnd, out var overlay)) overlay.Dispose();
         probes.Remove((hwnd, false));
         probes.Remove((hwnd, true));
-        transitionUntil.Remove(hwnd);
+        transitionStarted.Remove(hwnd);
         moving.Remove(hwnd);
         resampleSoon.Remove(hwnd);
         retryProbeSoon.Remove(hwnd);
@@ -307,10 +318,23 @@ internal sealed class WindowTracker : IDisposable
             resample = true;
         }
 
+        long now = Environment.TickCount64;
+        if (overlay.LastState is { Visible: true } last && last.Maximized != geo.Maximized)
+            BeginTransition(hwnd, now);
+
         if ((resample || overlay.Background == null) && !moving.Contains(hwnd))
         {
-            var color = SampleTitleBar(hwnd, geo);
-            if (color.HasValue) overlay.Background = color;
+            // The first composed frames can still show the previous layout or background.
+            if (transitionStarted.TryGetValue(hwnd, out long started) && HoldCaptionColor(started, now))
+            {
+                QueueResample(hwnd);
+            }
+            else
+            {
+                transitionStarted.Remove(hwnd);
+                var color = SampleTitleBar(hwnd, geo);
+                if (color.HasValue) overlay.Background = color;
+            }
         }
 
         overlay.Update(new OverlayState(
