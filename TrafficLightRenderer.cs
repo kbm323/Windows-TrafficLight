@@ -125,14 +125,13 @@ internal static class TrafficLightRenderer
         }
 
         bool dark = Luminance(s.Background) < 0.5;
-        bool colored = s.Active || groupHover;
         float stroke = Math.Max(1f, 0.75f * s.Scale);
 
         for (int i = 0; i < buttons.Length; i++)
         {
             var b = buttons[i];
             Color fill, border, glyph;
-            if (!b.Enabled || !colored)
+            if (!b.Enabled)
             {
                 fill = dark ? Mix(s.Background, Color.White, 0.22f) : Mix(s.Background, Color.Black, 0.14f);
                 border = dark ? Mix(s.Background, Color.White, 0.14f) : Mix(s.Background, Color.Black, 0.22f);
@@ -147,10 +146,7 @@ internal static class TrafficLightRenderer
                     _ => (ZoomFill, ZoomBorder, ZoomGlyph),
                 };
                 if (pressed == i)
-                {
-                    fill = Mix(fill, Color.Black, 0.2f);
                     border = Mix(border, Color.Black, 0.2f);
-                }
             }
 
             var circle = new RectangleF(b.Center.X - b.Radius, b.Center.Y - b.Radius, b.Radius * 2, b.Radius * 2);

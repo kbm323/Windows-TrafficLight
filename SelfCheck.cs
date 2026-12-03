@@ -22,6 +22,7 @@ internal static class SelfCheck
             var layout = TrafficLightRenderer.Layout(narrow);
             Require(layout[0].Center.X - layout[0].Radius >= 0 && layout[^1].Center.X + layout[^1].Radius <= 40);
             Require(layout.All(button => button.Center.Y - button.Radius >= 0 && button.Center.Y + button.Radius <= 20));
+            CheckButtonColors();
             Require(Preferences.ProcessNames(" Chrome.EXE; ChatGPT\r\nchrome ").SetEquals(["chrome", "chatgpt"]));
             Require(Texts.Get("Settings", Texts.CultureFor("ko")) == "설정");
             Require(Texts.Get("Settings", Texts.CultureFor("en")) == "Settings");
@@ -43,6 +44,36 @@ internal static class SelfCheck
     private static void Require(bool condition)
     {
         if (!condition) throw new InvalidOperationException("TrafficLight check failed.");
+    }
+
+    private static void CheckButtonColors()
+    {
+        var state = new OverlayState(true, new Native.RECT(0, 0, 148, 32), Color.FromArgb(28, 28, 28),
+            true, false, true, true, false, 0, 1, false);
+        var layout = TrafficLightRenderer.Layout(state);
+        int[] expected = [0xFEBC2E, 0x28C840, 0xFF5F57];
+
+        foreach (bool active in new[] { true, false })
+        foreach (bool hover in new[] { true, false })
+        foreach (int pressed in new[] { -1, 0, 1, 2 })
+        {
+            using var bitmap = TrafficLightRenderer.Render(state with { Active = active }, layout, pressed, hover);
+            for (int i = 0; i < layout.Length; i++)
+            {
+                var center = layout[i].Center;
+                int solid = 0;
+                for (int y = (int)center.Y - 4; y <= (int)center.Y + 4; y++)
+                for (int x = (int)center.X - 4; x <= (int)center.X + 4; x++)
+                    if ((bitmap.GetPixel(x, y).ToArgb() & 0xFFFFFF) == expected[i]) solid++;
+                Require(solid > 40);
+            }
+        }
+
+        var disabled = state with { CanMaximize = false };
+        using var disabledBitmap = TrafficLightRenderer.Render(disabled, TrafficLightRenderer.Layout(disabled), -1, false);
+        var zoom = layout[1].Center;
+        var disabledColor = disabledBitmap.GetPixel((int)zoom.X, (int)zoom.Y);
+        Require(disabledColor.R == disabledColor.G && disabledColor.G == disabledColor.B);
     }
 
     private static void CheckSettings()
