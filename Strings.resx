@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Enabled" xml:space="preserve"><value>Enable overlays</value></data>
+  <data name="StartWindows" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Active" xml:space="preserve"><value>Overlays enabled</value></data>
+  <data name="Paused" xml:space="preserve"><value>Overlays paused</value></data>
+  <data name="Test" xml:space="preserve"><value>Test mode</value></data>
+  <data name="AlreadyRunning" xml:space="preserve"><value>Already running. Use the tray menu to open Settings.</value></data>
+  <data name="SaveError" xml:space="preserve"><value>Could not save the settings.</value></data>
+  <data name="LoadError" xml:space="preserve"><value>Could not read the settings. Defaults are in use.</value></data>
+  <data name="StartupError" xml:space="preserve"><value>Could not change whether the preview starts with Windows.</value></data>
+  <data name="StartupReadError" xml:space="preserve"><value>Could not read the Windows startup setting.</value></data>
+  <data name="Appearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="Apps" xml:space="preserve"><value>Apps</value></data>
+  <data name="General" xml:space="preserve"><value>General</value></data>
+  <data name="Preview" xml:space="preserve"><value>Live preview</value></data>
+  <data name="Preset" xml:space="preserve"><value>Preset</value></data>
+  <data name="Windhawk" xml:space="preserve"><value>Windhawk-inspired</value></data>
+  <data name="Wide" xml:space="preserve"><value>Wide gap</value></data>
+  <data name="Original" xml:space="preserve"><value>Original spacing and order</value></data>
+  <data name="Custom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Diameter" xml:space="preserve"><value>Diameter</value></data>
+  <data name="Gap" xml:space="preserve"><value>Gap between edges</value></data>
+  <data name="Centers" xml:space="preserve"><value>Center-to-center distance</value></data>
+  <data name="Horizontal" xml:space="preserve"><value>Horizontal offset</value></data>
+  <data name="Vertical" xml:space="preserve"><value>Vertical offset</value></data>
+  <data name="Order" xml:space="preserve"><value>Button order</value></data>
+  <data name="WindowsOrder" xml:space="preserve"><value>Minimize · Maximize · Close</value></data>
+  <data name="MacOrder" xml:space="preserve"><value>Close · Minimize · Maximize</value></data>
+  <data name="ReverseOrder" xml:space="preserve"><value>Close · Maximize · Minimize</value></data>
+  <data name="Units" xml:space="preserve"><value>Values use pixels at 100% scale. Positive offsets move right or down.</value></data>
+  <data name="Fit" xml:space="preserve"><value>Narrow title bars may reduce the gap or limit the offset.</value></data>
+  <data name="ProcessHint" xml:space="preserve"><value>Enter executable names such as chrome.exe or ChatGPT.exe, separated by commas or new lines.</value></data>
+  <data name="AllowOnly" xml:space="preserve"><value>Apply only to listed apps</value></data>
+  <data name="Allow" xml:space="preserve"><value>Allow list</value></data>
+  <data name="Exclude" xml:space="preserve"><value>Exclusions</value></data>
+  <data name="ExcludeWins" xml:space="preserve"><value>Exclusions always take priority.</value></data>
+  <data name="Language" xml:space="preserve"><value>Language</value></data>
+  <data name="Automatic" xml:space="preserve"><value>Windows language</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Maximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="Restore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+</root>

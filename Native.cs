@@ -97,16 +97,20 @@ internal static class Native
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_NOOWNERZORDER = 0x0200;
 
     public const int SW_HIDE = 0;
     public const int SW_SHOWNOACTIVATE = 4;
     public const uint GW_HWNDPREV = 3;
+    public const uint GW_OWNER = 4;
     public const uint GA_ROOT = 2;
     public const uint TME_LEAVE = 0x00000002;
     public const uint ULW_ALPHA = 0x00000002;
     public const uint SMTO_ABORTIFHUNG = 0x0002;
+    public const uint SMTO_BLOCK = 0x0001;
+    public const uint SMTO_ERRORONEXIT = 0x0020;
     public const uint CLR_INVALID = 0xFFFFFFFF;
 
     // DWM
@@ -130,6 +134,7 @@ internal static class Native
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int count);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT pt);
@@ -191,7 +196,7 @@ internal static class Native
             if (!OpenProcessToken(process, TOKEN_QUERY, out IntPtr token)) return true;
             try
             {
-                return GetTokenInformation(token, TokenElevation, out int elevated, sizeof(int), out _) && elevated != 0;
+                return !GetTokenInformation(token, TokenElevation, out int elevated, sizeof(int), out _) || elevated != 0;
             }
             finally { CloseHandle(token); }
         }

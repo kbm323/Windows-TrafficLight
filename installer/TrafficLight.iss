@@ -5,17 +5,16 @@
   #define AppVersion "1.0.0"
 #endif
 
-#define AppName "Windows TrafficLight"
-#define AppExe "TrafficLight.exe"
-#define AppUrl "https://github.com/PedroRuedas/Windows-TrafficLight"
+#define AppName "Windows TrafficLight Preview"
+#define AppExe "TrafficLight.Preview.exe"
+#define AppUrl "https://github.com/kbm323/Windows-TrafficLight"
 #define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
-#define RunValue "WindowsTrafficLight"
-#define SettingsKey "Software\WindowsTrafficLight"
+#define RunValue "WindowsTrafficLight.Preview"
 ; Must match TrayApp.ControlWindowName.
-#define ControlWindow "WindowsTrafficLight.Control"
+#define ControlWindow "WindowsTrafficLight.Preview.Control"
 
 [Setup]
-AppId={{6F1C2B7E-3D4A-4E59-9B8F-7A2C5D1E0F43}
+AppId={{1667BBB3-9636-4BA3-8388-7B19480DBC96}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -24,7 +23,7 @@ AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\Windows TrafficLight
+DefaultDirName={localappdata}\Programs\Windows TrafficLight Preview
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -33,7 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist\installer
-OutputBaseFilename=WindowsTrafficLight-Setup-{#AppVersion}
+OutputBaseFilename=WindowsTrafficLight-Preview-Setup-{#AppVersion}
 SetupIconFile=..\assets\TrafficLight.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -51,9 +50,11 @@ ptbr.StartupTask=Iniciar automaticamente com o Windows
 en.StartupTask=Start automatically with Windows
 ptbr.LaunchApp=Abrir o Windows TrafficLight agora
 en.LaunchApp=Launch Windows TrafficLight now
+ptbr.ClosePreview=Feche a versão de testes pelo ícone da bandeja antes de continuar.
+en.ClosePreview=Exit Windows TrafficLight Preview from its tray icon before continuing.
 
 [Tasks]
-Name: "startup"; Description: "{cm:StartupTask}"
+Name: "startup"; Description: "{cm:StartupTask}"; Flags: unchecked
 
 [Files]
 Source: "..\publish\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,50 +64,29 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autoprograms}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 
 [Registry]
-; Start with Windows (the app reads StartupOptOut so it won't re-register itself if the user declined).
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#RunValue}"; ValueData: """{app}\{#AppExe}"""; Tasks: startup
-Root: HKCU; Subkey: "{#SettingsKey}"; ValueType: dword; ValueName: "StartupOptOut"; ValueData: 0; Tasks: startup
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "{#RunValue}"; Flags: deletevalue; Tasks: not startup
-Root: HKCU; Subkey: "{#SettingsKey}"; ValueType: dword; ValueName: "StartupOptOut"; ValueData: 1; Tasks: not startup
-Root: HKCU; Subkey: "{#SettingsKey}"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// The app lives in the tray, so stop it explicitly before files are replaced or removed.
-// Ask it to close first so it removes its tray icon; force-kill whatever is left
-// (a hung instance, or a version older than the control window).
-procedure StopApp();
-var
-  Wnd: HWND;
-  I, ResultCode: Integer;
-begin
-  Wnd := FindWindowByWindowName('{#ControlWindow}');
-  if Wnd <> 0 then
-  begin
-    PostMessage(Wnd, $0010 { WM_CLOSE }, 0, 0);
-    I := 0;
-    while (FindWindowByWindowName('{#ControlWindow}') <> 0) and (I < 30) do
-    begin
-      Sleep(100);
-      I := I + 1;
-    end;
-  end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(300);
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopApp();
   Result := '';
+  if FindWindowByWindowName('{#ControlWindow}') <> 0 then
+    Result := CustomMessage('ClosePreview');
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := FindWindowByWindowName('{#ControlWindow}') = 0;
+  if not Result then
+    MsgBox(CustomMessage('ClosePreview'), mbError, MB_OK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usUninstall then
-    StopApp();
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, '{#RunKey}', '{#RunValue}');
 end;

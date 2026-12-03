@@ -1,68 +1,54 @@
-# Windows TrafficLight
+# Windows TrafficLight 한국어 작업판
 
-Troca os botões de minimizar, maximizar e fechar de todas as janelas do Windows pelos "traffic lights" do macOS.
+Windows 창 오른쪽의 최소화·최대화·닫기 버튼에 색이 있는 원형 버튼을 표시합니다. 기본 순서는 **노랑 최소화 · 초록 최대화/복원 · 빨강 닫기**입니다. 이 브랜치의 버전은 **1.0.2**입니다.
 
-- 🔴 fecha · 🟡 minimiza · 🟢 maximiza/restaura
-- Ao passar o mouse sobre o grupo aparecem os símbolos (× − ⤢), como no Mac
-- Janelas inativas mostram os botões em cinza
-- A cor de fundo é lida da própria barra de título, então o remendo some no tema claro, no escuro e no Mica
-- Arrastar a área vazia move a janela, duplo clique maximiza e o botão direito abre o menu do sistema
-- Respeita DPI por monitor, cantos arredondados do Windows 11, janelas "sempre visíveis" e áreas de trabalho virtuais
+## 1.0.2의 변경 사항
 
-## Instalação
+- Chrome의 첫 버튼 탐색이 실패하면 짧게 기다렸다가 다시 확인합니다. 일반창으로 복원한 Chrome을 화면 가장자리로 옮겨도 확인한 버튼 위치를 유지합니다.
+- ChatGPT가 최대화되면서 표준 제목 표시줄 스타일을 지우는 경우에도 실제 버튼 세 개의 위치를 확인할 수 있으면 오버레이를 표시합니다.
+- 한국어와 영어를 선택할 수 있습니다. 버튼 지름, 간격, 위치, 순서, 앱별 허용·제외를 설정할 수 있습니다.
 
-1. Baixe o **`WindowsTrafficLight-Setup-x.y.z.exe`** em [Releases](https://github.com/PedroRuedas/Windows-TrafficLight/releases/latest).
-2. Execute o arquivo. Não precisa de administrador nem de .NET instalado.
-3. Pronto. As bolinhas aparecem em todas as janelas e o app passa a iniciar com o Windows (dá para desmarcar isso durante a instalação).
+## Windows x64 빌드
 
-O instalador ainda não tem assinatura digital, então o Windows SmartScreen pode avisar "O Windows protegeu o computador". Clique em **Mais informações → Executar assim mesmo**.
-
-Para desinstalar, use **Configurações → Aplicativos → Windows TrafficLight → Desinstalar**.
-
-Requisitos: Windows 10 1809 ou mais recente (64 bits). O visual foi pensado para o Windows 11.
-
-## Como usar
-
-Um ícone com três bolinhas aparece na bandeja:
-
-- **clique esquerdo**: liga ou pausa
-- **botão direito**: *Ativado*, *Iniciar com o Windows* e *Sair*
-
-O app se registra sozinho para iniciar com o Windows. Se você desmarcar *Iniciar com o Windows*, essa escolha é respeitada. Se o `.exe` mudar de lugar, o registro é atualizado para o caminho novo na próxima vez que ele abrir.
-
-Abrir o app de novo (pelo Menu Iniciar, por exemplo) enquanto ele já está rodando reativa as bolinhas, caso estejam pausadas, e mostra um aviso na bandeja.
-
-## Compilar
-
-Requer o .NET 10 SDK e o [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+.NET 10 SDK가 필요합니다. 이 브랜치를 내려받은 폴더에서 PowerShell을 열고 다음을 실행하세요.
 
 ```powershell
-.\build-installer.ps1              # usa a versão do TrafficLight.csproj
-.\build-installer.ps1 -Version 1.1.0
+dotnet publish .\TrafficLight.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o .\publish
 ```
 
-O instalador é gerado em `dist\installer\`. Para só rodar o app durante o desenvolvimento, use `dotnet run`.
+`publish` 폴더에 `TrafficLight.Preview.exe`가 만들어집니다. 실행 파일에 .NET 런타임이 포함됩니다. 자체 점검을 실행하면 종료 코드 0이 성공입니다.
 
-## Como funciona
+```powershell
+(Start-Process .\publish\TrafficLight.Preview.exe -ArgumentList '--self-check' -Wait -PassThru).ExitCode
+```
 
-O Windows não permite trocar os botões de outros programas sem injetar código neles. Por isso o app desenha, por cima dos botões nativos, uma pequena janela transparente "possuída" (*owned*) pela janela alvo. Assim ela acompanha automaticamente a ordem das janelas, a minimização e a área de trabalho virtual da janela alvo.
+## 실행과 복구
 
-- **Onde estão os botões**: primeiro o app pergunta à própria janela via `WM_NCHITTEST`. Apps com barra de título própria (Chrome, Edge, VS Code, Configurações, WinUI) respondem a isso por causa do Snap Layouts. Se a janela não responder, ele usa `DWMWA_CAPTION_BUTTON_BOUNDS` (caso do Explorer e das janelas Win32 padrão).
-- **Eventos**: usa `SetWinEventHook` para foco, movimento, minimizar, mostrar, ocultar e destruir janelas, além de uma verificação a cada 1 s.
-- **Isolamento**: cada sobreposição roda na sua própria thread. Se um app travar, só a bolinha daquele app trava.
+1. 이전 **Preview**가 켜져 있다면 트레이에서 해당 Preview를 종료합니다. 기존 TrafficLight와 다른 폴더에서 새 실행 파일을 일반 권한으로 실행합니다.
+2. 트레이의 세 점 아이콘을 우클릭해 **설정**을 엽니다. 영어로 보이면 **Settings → General → Language → 한국어 → 저장**을 선택합니다. Windows 자동 시작은 처음에는 꺼져 있습니다.
+3. 원본 TrafficLight와 함께 실행하면 원본이 이미 버튼을 덮는 창에서 우선합니다. 새 디자인을 비교하려면 원본을 트레이에서 잠시 일시 중지하세요. SwitchMac은 계속 실행해도 됩니다.
+4. 복구하려면 **Preview → 종료**를 누릅니다. Windows 자동 시작을 켰다면 종료 전에 끄세요. 일시 중지한 원본은 트레이에서 다시 활성화할 수 있습니다.
 
-| Arquivo | Função |
-| --- | --- |
-| `WindowTracker.cs` | Descobre as janelas, mede os botões e amostra a cor |
-| `Overlay.cs` | Janela de sobreposição: thread, mouse e ações |
-| `TrafficLightRenderer.cs` | Desenho dos círculos e glifos |
-| `TrayApp.cs` | Ícone na bandeja e configurações (HKCU) |
-| `installer\TrafficLight.iss` | Script do instalador (Inno Setup) |
-| `build-installer.ps1` | Gera o executável autossuficiente e o instalador |
+설정은 `%LOCALAPPDATA%\WindowsTrafficLight.Preview\settings.json`에 저장됩니다. SwitchMac에서 Preview를 시작하도록 연결해 뒀다면 버전 교체 후 실행 경로를 확인하세요.
 
-## Limitações
+## 디자인과 앱별 적용
 
-- Janelas de apps rodando como administrador são ignoradas, a menos que o TrafficLight também rode como administrador (o Windows bloqueia os cliques entre níveis de privilégio).
-- Os botões ficam à direita, onde estão os do Windows. Movê-los para a esquerda cobriria abas, menus e títulos dos apps.
-- Ao arrastar uma janela muito rápido, a sobreposição pode ficar um quadro atrasada.
-- Janelas em tela cheia (F11, jogos) e janelas sem barra de título não são alteradas.
+| 프리셋 | 원 지름 | 가장자리 간격 | 중심 간 거리 | 순서 |
+| --- | ---: | ---: | ---: | --- |
+| Windhawk 참고 | 14 px | 13 px | 27 px | 최소화 · 최대화 · 닫기 |
+| 넓은 간격 | 14 px | 20 px | 34 px | 최소화 · 최대화 · 닫기 |
+| 원본 간격 및 순서 | 14 px | 8 px | 22 px | 닫기 · 최소화 · 최대화 |
+
+수치는 100% 배율 기준입니다. **중심 간 거리 = 원 지름 + 가장자리 간격**입니다. 양수 위치 값은 원 그룹을 오른쪽이나 아래쪽으로 옮깁니다. 미리보기에는 변경이 즉시 표시되고, 실제 창에는 저장한 뒤 반영됩니다.
+
+Windhawk의 `Tighten button spacing 20`은 기본 버튼 슬롯을 겹치는 양입니다. 기본 중심 간 27 px는 이 동작을 참고한 근사치입니다. [Windhawk 구현](https://github.com/ramensoftware/windhawk-mods/blob/main/mods/caption-buttons-customizer.wh.cpp)
+
+**앱별 적용**에서는 `chrome.exe`나 `ChatGPT.exe` 같은 파일 이름을 쉼표 또는 줄바꿈으로 구분합니다. 허용 목록에 있는 앱에만 적용할 수 있으며, 제외 목록이 우선합니다.
+
+## 검증 범위
+
+Windows 11에서 ChatGPT 최대화·복원, Chrome 복원 후 이동, Chrome 실제 전체화면에서 오버레이 미표시, 설정의 한국어·영어 전환을 확인했습니다. 시작 직후 버튼 위치 응답이 늦는 경우는 별도의 지연 응답 창에서 검증했습니다. 서로 다른 DPI의 모니터 간 이동과 게임·관리자 창에서의 동작은 아직 실측하지 않았습니다.
+
+## 원저작자
+
+원저작자는 **© 2026 PedroRuedas**입니다. 기준 원본 커밋은 `6c9eeed18701f26109ba8da40ea36790cf507bdf`입니다. 원본에는 별도 라이선스 파일이나 수정판의 재배포 허락 문구가 확인되지 않았습니다. [원본 Windows TrafficLight](https://github.com/PedroRuedas/Windows-TrafficLight/tree/6c9eeed18701f26109ba8da40ea36790cf507bdf)

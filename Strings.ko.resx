@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Enabled" xml:space="preserve"><value>오버레이 사용</value></data>
+  <data name="StartWindows" xml:space="preserve"><value>Windows와 함께 시작</value></data>
+  <data name="Exit" xml:space="preserve"><value>종료</value></data>
+  <data name="Settings" xml:space="preserve"><value>설정</value></data>
+  <data name="Active" xml:space="preserve"><value>오버레이 사용 중</value></data>
+  <data name="Paused" xml:space="preserve"><value>오버레이 일시 중지</value></data>
+  <data name="Test" xml:space="preserve"><value>테스트 모드</value></data>
+  <data name="AlreadyRunning" xml:space="preserve"><value>이미 실행 중입니다. 트레이 메뉴에서 설정을 열 수 있습니다.</value></data>
+  <data name="SaveError" xml:space="preserve"><value>설정을 저장하지 못했습니다.</value></data>
+  <data name="LoadError" xml:space="preserve"><value>설정을 읽지 못해 기본값을 사용합니다.</value></data>
+  <data name="StartupError" xml:space="preserve"><value>Windows 시작 시 실행 설정을 변경하지 못했습니다.</value></data>
+  <data name="StartupReadError" xml:space="preserve"><value>Windows 시작 시 실행 설정을 읽지 못했습니다.</value></data>
+  <data name="Appearance" xml:space="preserve"><value>디자인</value></data>
+  <data name="Apps" xml:space="preserve"><value>앱별 적용</value></data>
+  <data name="General" xml:space="preserve"><value>일반</value></data>
+  <data name="Preview" xml:space="preserve"><value>실시간 미리보기</value></data>
+  <data name="Preset" xml:space="preserve"><value>프리셋</value></data>
+  <data name="Windhawk" xml:space="preserve"><value>Windhawk 참고</value></data>
+  <data name="Wide" xml:space="preserve"><value>넓은 간격</value></data>
+  <data name="Original" xml:space="preserve"><value>원본 간격 및 순서</value></data>
+  <data name="Custom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="Diameter" xml:space="preserve"><value>원 지름</value></data>
+  <data name="Gap" xml:space="preserve"><value>원 가장자리 간격</value></data>
+  <data name="Centers" xml:space="preserve"><value>원 중심 간 거리</value></data>
+  <data name="Horizontal" xml:space="preserve"><value>가로 위치</value></data>
+  <data name="Vertical" xml:space="preserve"><value>세로 위치</value></data>
+  <data name="Order" xml:space="preserve"><value>버튼 순서</value></data>
+  <data name="WindowsOrder" xml:space="preserve"><value>최소화 · 최대화 · 닫기</value></data>
+  <data name="MacOrder" xml:space="preserve"><value>닫기 · 최소화 · 최대화</value></data>
+  <data name="ReverseOrder" xml:space="preserve"><value>닫기 · 최대화 · 최소화</value></data>
+  <data name="Units" xml:space="preserve"><value>100% 배율 기준 px입니다. 양수는 오른쪽 또는 아래로 이동합니다.</value></data>
+  <data name="Fit" xml:space="preserve"><value>제목 표시줄이 좁으면 간격이나 이동 범위가 줄어듭니다.</value></data>
+  <data name="ProcessHint" xml:space="preserve"><value>chrome.exe, ChatGPT.exe처럼 실행 파일 이름을 쉼표 또는 줄바꿈으로 구분하세요.</value></data>
+  <data name="AllowOnly" xml:space="preserve"><value>허용 목록에 있는 앱에만 적용</value></data>
+  <data name="Allow" xml:space="preserve"><value>허용 목록</value></data>
+  <data name="Exclude" xml:space="preserve"><value>제외 목록</value></data>
+  <data name="ExcludeWins" xml:space="preserve"><value>제외 목록이 항상 우선합니다.</value></data>
+  <data name="Language" xml:space="preserve"><value>언어</value></data>
+  <data name="Automatic" xml:space="preserve"><value>Windows 언어</value></data>
+  <data name="Save" xml:space="preserve"><value>저장</value></data>
+  <data name="Cancel" xml:space="preserve"><value>취소</value></data>
+  <data name="Minimize" xml:space="preserve"><value>최소화</value></data>
+  <data name="Maximize" xml:space="preserve"><value>최대화</value></data>
+  <data name="Restore" xml:space="preserve"><value>복원</value></data>
+  <data name="Close" xml:space="preserve"><value>닫기</value></data>
+</root>

@@ -1,173 +1,195 @@
 using Microsoft.Win32;
+using System.Globalization;
 
 namespace TrafficLight;
 
 internal sealed class TrayApp : ApplicationContext
 {
-    private const string SettingsKey = @"Software\WindowsTrafficLight";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValue = "WindowsTrafficLight";
-
-    /// <summary>Title of the hidden window that a second instance and the installer talk to.</summary>
-    public const string ControlWindowName = "WindowsTrafficLight.Control";
+    private const string RunValue = "WindowsTrafficLight.Preview";
+    public const string ControlWindowName = "WindowsTrafficLight.Preview.Control";
+    private const string TestControlWindowName = "WindowsTrafficLight.Preview.Test.Control";
     public const int WM_APP_ACTIVATE = Native.WM_APP + 1;
-
-    private readonly WindowTracker tracker = new();
+    private readonly WindowTracker tracker;
+    private readonly string? testProcess;
     private readonly NotifyIcon tray;
-    private readonly ToolStripMenuItem enabledItem;
-    private readonly ToolStripMenuItem startupItem;
+    private readonly Icon trayIcon;
+    private readonly ContextMenuStrip menu = new();
+    private readonly ToolStripMenuItem enabledItem = new();
+    private readonly ToolStripMenuItem startupItem = new();
+    private readonly ToolStripMenuItem settingsItem = new();
+    private readonly ToolStripMenuItem exitItem = new();
     private readonly ControlWindow control;
+    private Preferences preferences;
+    private SettingsForm? settings;
+    private bool startupEnabled;
+    private bool exiting;
 
-    public TrayApp()
+    public TrayApp(string? testProcess, bool openSettings)
     {
-        enabledItem = new ToolStripMenuItem("Ativado");
+        this.testProcess = testProcess;
+        tracker = new WindowTracker(testProcess);
+        bool loaded = Preferences.TryLoad(out preferences);
+        if (testProcess != null) preferences = new();
+        CultureInfo.CurrentUICulture = Texts.CultureFor(preferences.Language);
+
         enabledItem.Click += (_, _) => SetEnabled(!enabledItem.Checked);
-        startupItem = new ToolStripMenuItem("Iniciar com o Windows");
-        startupItem.Click += (_, _) => SetStartup(!startupItem.Checked);
+        startupItem.Click += (_, _) => ChangeStartup(!startupEnabled);
+        settingsItem.Click += (_, _) => OpenSettings();
+        exitItem.Click += (_, _) => ExitThread();
+        menu.Items.AddRange([enabledItem, settingsItem, startupItem, new ToolStripSeparator(), exitItem]);
 
-        var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("Windows TrafficLight") { Enabled = false });
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(enabledItem);
-        menu.Items.Add(startupItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Sair", null, (_, _) => ExitThread()));
-
-        tray = new NotifyIcon
-        {
-            Icon = TrafficLightRenderer.CreateTrayIcon(SystemInformation.SmallIconSize.Width * 2),
-            Text = "Windows TrafficLight",
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
+        trayIcon = TrafficLightRenderer.CreateTrayIcon(SystemInformation.SmallIconSize.Width * 2);
+        tray = new NotifyIcon { Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left) SetEnabled(!enabledItem.Checked);
         };
 
-        EnsureStartup();
-        startupItem.Checked = IsStartupEnabled();
-        SetEnabled(ReadEnabled());
-
-        control = new ControlWindow(this);
+        bool startupRead = testProcess != null || TryReadStartup(out startupEnabled);
+        ApplyPreferences();
+        control = new ControlWindow(this, testProcess != null);
+        if (!loaded && testProcess == null) Notify("LoadError", ToolTipIcon.Warning);
+        if (!startupRead) Notify("StartupReadError", ToolTipIcon.Warning);
+        if (openSettings) OpenSettings();
     }
 
-    /// <summary>Another copy of the app was launched while this one runs.</summary>
-    private void OnActivateRequest()
+    private static string T(string key) => Texts.Get(key);
+    private void Notify(string key, ToolTipIcon icon) =>
+        tray.ShowBalloonTip(3500, Texts.Product, T(key), icon);
+
+    private void ApplyPreferences()
     {
-        if (!enabledItem.Checked) SetEnabled(true);
-        tray.ShowBalloonTip(3000, "Windows TrafficLight",
-            "Já está em execução. Clique no ícone das três bolinhas na bandeja para pausar.", ToolTipIcon.Info);
-    }
-
-    private static string StartupCommand => $"\"{Environment.ProcessPath}\"";
-
-    /// <summary>
-    /// Registers the app to start with Windows unless the user turned that off from the menu,
-    /// and keeps the entry pointing at the executable that is running now.
-    /// </summary>
-    private static void EnsureStartup()
-    {
-        try
-        {
-            using var settings = Registry.CurrentUser.CreateSubKey(SettingsKey);
-            if (settings.GetValue("StartupOptOut") is int optOut && optOut != 0) return;
-
-            using var run = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (run.GetValue(RunValue) as string != StartupCommand)
-                run.SetValue(RunValue, StartupCommand);
-        }
-        catch { }
+        CultureInfo.CurrentUICulture = Texts.CultureFor(preferences.Language);
+        enabledItem.Text = T("Enabled");
+        settingsItem.Text = T("Settings");
+        startupItem.Text = T("StartWindows");
+        exitItem.Text = T("Exit");
+        enabledItem.Checked = preferences.Enabled;
+        startupItem.Checked = startupEnabled;
+        startupItem.Enabled = testProcess == null;
+        tray.Text = $"{Texts.Product} · {T(testProcess != null ? "Test" : preferences.Enabled ? "Active" : "Paused")}";
+        if (!preferences.Enabled) tracker.Stop();
+        tracker.Configure(preferences);
+        if (preferences.Enabled) tracker.Start();
     }
 
     private void SetEnabled(bool enabled)
     {
-        enabledItem.Checked = enabled;
-        tray.Text = enabled ? "Windows TrafficLight — ativado" : "Windows TrafficLight — pausado";
-        if (enabled) tracker.Start(); else tracker.Stop();
-        try
-        {
-            using var key = Registry.CurrentUser.CreateSubKey(SettingsKey);
-            key.SetValue("Enabled", enabled ? 1 : 0, RegistryValueKind.DWord);
-        }
-        catch { }
+        if (!WritePreferences(preferences with { Enabled = enabled })) return;
+        ApplyPreferences();
     }
 
-    private static bool ReadEnabled()
+    private bool WritePreferences(Preferences updated)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-            return key?.GetValue("Enabled") is not int v || v != 0;
+            if (testProcess == null) updated.Save();
+            preferences = updated;
+            return true;
         }
-        catch { return true; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ShowError("SaveError", error);
+            return false;
+        }
     }
 
-    private static bool IsStartupEnabled()
+    private void OpenSettings()
     {
+        if (settings is { IsDisposed: false })
+        {
+            settings.Activate();
+            return;
+        }
+
+        settings = new SettingsForm(preferences, startupEnabled, testProcess != null, (updated, startup) =>
+        {
+            if (!WritePreferences(updated with { Enabled = preferences.Enabled })) return false;
+            ApplyPreferences();
+            return startup == startupEnabled || ChangeStartup(startup);
+        });
+        settings.Show();
+    }
+
+    private static bool TryReadStartup(out bool enabled)
+    {
+        enabled = false;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(RunValue) is string;
+            enabled = key?.GetValue(RunValue) is string;
+            return true;
         }
-        catch { return false; }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return false;
+        }
     }
 
-    private void SetStartup(bool enabled)
+    private bool ChangeStartup(bool enabled)
     {
+        if (testProcess != null) return false;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (enabled) key.SetValue(RunValue, StartupCommand);
+            if (enabled) key.SetValue(RunValue, $"\"{Environment.ProcessPath}\"");
             else key.DeleteValue(RunValue, false);
-            using var settings = Registry.CurrentUser.CreateSubKey(SettingsKey);
-            settings.SetValue("StartupOptOut", enabled ? 0 : 1, RegistryValueKind.DWord);
+            startupEnabled = enabled;
             startupItem.Checked = enabled;
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            MessageBox.Show($"Não foi possível alterar a inicialização: {ex.Message}", "Windows TrafficLight",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowError("StartupError", error);
+            return false;
         }
+    }
+
+    private static void ShowError(string key, Exception error)
+    {
+        System.Diagnostics.Debug.WriteLine(error);
+        MessageBox.Show(T(key), Texts.Product, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     protected override void ExitThreadCore()
     {
+        if (exiting) return;
+        exiting = true;
+        settings?.Dispose();
         tracker.Dispose();
         tray.Visible = false;
         tray.Dispose();
-        control.DestroyHandle(); // after the tray icon, so the installer sees it gone once we're done
+        menu.Dispose();
+        trayIcon.Dispose();
+        control.DestroyHandle();
         base.ExitThreadCore();
     }
 
-    /// <summary>
-    /// Hidden top-level window with a known title. A second instance posts
-    /// <see cref="WM_APP_ACTIVATE"/> to it, and the installer posts WM_CLOSE so the app
-    /// can remove its tray icon before its files are replaced.
-    /// </summary>
     private sealed class ControlWindow : NativeWindow
     {
         private const int WM_CLOSE = 0x0010;
         private readonly TrayApp app;
 
-        public ControlWindow(TrayApp app)
+        public ControlWindow(TrayApp app, bool testing)
         {
             this.app = app;
-            CreateHandle(new CreateParams { Caption = ControlWindowName });
+            CreateHandle(new CreateParams { Caption = testing ? TestControlWindowName : ControlWindowName });
         }
 
-        protected override void WndProc(ref Message m)
+        protected override void WndProc(ref Message message)
         {
-            switch (m.Msg)
+            switch (message.Msg)
             {
                 case WM_APP_ACTIVATE:
-                    app.OnActivateRequest();
+                    app.Notify("AlreadyRunning", ToolTipIcon.Info);
+                    app.OpenSettings();
                     return;
                 case WM_CLOSE:
                     app.ExitThread();
                     return;
             }
-            base.WndProc(ref m);
+            base.WndProc(ref message);
         }
     }
 }

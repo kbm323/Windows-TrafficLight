@@ -28,7 +28,8 @@ internal sealed record OverlayState(
     bool CloseOnly,
     int CornerRadius,
     float Scale,
-    bool Topmost);
+    bool Topmost,
+    CaptionDesign? Design = null);
 
 internal static class TrafficLightRenderer
 {
@@ -43,21 +44,34 @@ internal static class TrafficLightRenderer
     private static readonly Color ZoomBorder = Color.FromArgb(0x1A, 0xAB, 0x29);
     private static readonly Color ZoomGlyph = Color.FromArgb(0x05, 0x56, 0x08);
 
-    public const float BaseDiameter = 14f;
-    public const float BaseSpacing = 22f; // center to center
+    private static readonly ButtonKind[] WindowsOrder = [ButtonKind.Minimize, ButtonKind.Zoom, ButtonKind.Close];
+    private static readonly ButtonKind[] MacOrder = [ButtonKind.Close, ButtonKind.Minimize, ButtonKind.Zoom];
+    private static readonly ButtonKind[] ReverseOrder = [ButtonKind.Close, ButtonKind.Zoom, ButtonKind.Minimize];
+    private static readonly ButtonKind[] CloseOnly = [ButtonKind.Close];
 
     public static LightButton[] Layout(OverlayState s)
     {
         int w = s.Bounds.Width, h = s.Bounds.Height;
-        float d = BaseDiameter * s.Scale;
-        float spacing = BaseSpacing * s.Scale;
-        var kinds = s.CloseOnly
-            ? new[] { ButtonKind.Close }
-            : new[] { ButtonKind.Close, ButtonKind.Minimize, ButtonKind.Zoom };
+        var design = s.Design ?? CaptionDesign.Default;
+        var kinds = s.CloseOnly ? CloseOnly : design.Order switch
+        {
+            ButtonOrder.Mac => MacOrder,
+            ButtonOrder.CloseZoomMinimize => ReverseOrder,
+            _ => WindowsOrder,
+        };
 
+        float padding = Math.Min(s.Scale * 2, Math.Min(w, h) / 4f);
+        float usableWidth = w - 2 * padding;
+        float d = Math.Min(design.Diameter * s.Scale, Math.Min(h - 2 * padding, usableWidth / kinds.Length));
+        float gap = kinds.Length == 1 ? 0 :
+            Math.Min(design.Gap * s.Scale, (usableWidth - d * kinds.Length) / (kinds.Length - 1));
+        float spacing = d + gap;
         float groupWidth = d + spacing * (kinds.Length - 1);
-        float x0 = (w - groupWidth) / 2f + d / 2f;
-        float cy = h / 2f;
+        float left = Math.Clamp((w - groupWidth) / 2f + design.Horizontal * s.Scale,
+            padding, Math.Max(padding, w - padding - groupWidth));
+        float x0 = left + d / 2f;
+        float cy = Math.Clamp(h / 2f + design.Vertical * s.Scale,
+            padding + d / 2f, Math.Max(padding + d / 2f, h - padding - d / 2f));
 
         var result = new LightButton[kinds.Length];
         for (int i = 0; i < kinds.Length; i++)

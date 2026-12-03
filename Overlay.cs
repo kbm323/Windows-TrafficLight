@@ -202,6 +202,14 @@ internal sealed class Overlay : IDisposable
         {
             var previous = state;
             state = s;
+            bool wasPressed = pressed >= 0;
+            if (pressed >= 0 && (previous?.Bounds.Equals(s.Bounds) != true ||
+                previous.Design != s.Design || previous.Maximized != s.Maximized ||
+                previous.CanMaximize != s.CanMaximize || previous.CanMinimize != s.CanMinimize))
+            {
+                pressed = -1;
+                ReleaseCapture();
+            }
 
             if (!s.Visible)
             {
@@ -211,6 +219,14 @@ internal sealed class Overlay : IDisposable
                 pressed = -1;
                 return;
             }
+
+            // The layered window keeps its bitmap when only the screen position changes.
+            if (shown && !wasPressed && previous is { Visible: true } &&
+                previous.Bounds.Width == s.Bounds.Width && previous.Bounds.Height == s.Bounds.Height &&
+                (previous with { Bounds = s.Bounds }) == s &&
+                SetWindowPos(Handle, IntPtr.Zero, s.Bounds.Left, s.Bounds.Top, 0, 0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER))
+                return;
 
             buttons = TrafficLightRenderer.Layout(s);
 
@@ -278,8 +294,10 @@ internal sealed class Overlay : IDisposable
         private int HitButton(Point p)
         {
             if (state == null) return -1;
+            float slop = buttons.Length < 2 ? 3 * state.Scale :
+                Math.Clamp((buttons[1].Center.X - buttons[0].Center.X) / 2 - buttons[0].Radius, 0, 3 * state.Scale);
             for (int i = 0; i < buttons.Length; i++)
-                if (buttons[i].HitTest(p, 3 * state.Scale)) return i;
+                if (buttons[i].HitTest(p, slop)) return i;
             return -1;
         }
 
