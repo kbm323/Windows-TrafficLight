@@ -29,7 +29,8 @@ internal sealed record OverlayState(
     int CornerRadius,
     float Scale,
     bool Topmost,
-    CaptionDesign? Design = null);
+    CaptionDesign? Design = null,
+    Native.RECT? ClientBounds = null);
 
 internal static class TrafficLightRenderer
 {

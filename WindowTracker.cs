@@ -13,7 +13,7 @@ namespace TrafficLight;
 internal sealed class WindowTracker : IDisposable
 {
     private sealed record Geometry(RECT Cover, float Scale, bool Maximized, bool CanMinimize, bool CanMaximize,
-        bool CloseOnly, int CornerRadius, bool Topmost);
+        bool CloseOnly, int CornerRadius, bool Topmost, RECT? ClientBounds);
 
     /// <summary>Caption button position learned through WM_NCHITTEST, relative to the frame's top-right corner.</summary>
     internal readonly record struct ProbeKey(uint Pid, uint Dpi, bool Maximized, bool Caption,
@@ -52,6 +52,7 @@ internal sealed class WindowTracker : IDisposable
     private IntPtr foreground;
     private readonly string? testProcess;
     private readonly HashSet<string> knownFrameless = Preferences.ProcessNames("ChatGPT, Codex, CodexBrowser, chrome, msedge");
+    private readonly HashSet<string> clientOverlayApps = Preferences.ProcessNames("chrome, ChatGPT");
     private HashSet<string> allowed = Preferences.ProcessNames("");
     private HashSet<string> excluded = Preferences.ProcessNames("");
     private Preferences preferences = new();
@@ -180,7 +181,11 @@ internal sealed class WindowTracker : IDisposable
                 SyncWindow(hwnd, resample: true);
                 return;
             case EVENT_OBJECT_LOCATIONCHANGE:
-                if (overlays.ContainsKey(hwnd) || hwnd == foreground || probes.ContainsKey(hwnd))
+                if (moving.Contains(hwnd))
+                {
+                    SyncWindow(hwnd, resample: false);
+                }
+                else if (overlays.ContainsKey(hwnd) || hwnd == foreground || probes.ContainsKey(hwnd))
                 {
                     locationChanges.Add(hwnd);
                     locationTimer.Start();
@@ -275,9 +280,12 @@ internal sealed class WindowTracker : IDisposable
             return;
         }
 
-        if (overlay == null)
+        bool attachToClient = geo.ClientBounds.HasValue;
+        if (overlay == null || overlay.ClientAttachmentRequested != attachToClient)
         {
-            overlay = new Overlay(hwnd, geo.Topmost);
+            var background = overlay?.Background;
+            overlay?.Dispose();
+            overlay = new Overlay(hwnd, geo.Topmost, attachToClient) { Background = background };
             overlays[hwnd] = overlay;
             resample = true;
         }
@@ -300,7 +308,8 @@ internal sealed class WindowTracker : IDisposable
             CornerRadius: geo.CornerRadius,
             Scale: geo.Scale,
             Topmost: geo.Topmost,
-            Design: preferences.Design));
+            Design: preferences.Design,
+            ClientBounds: geo.ClientBounds));
     }
 
     private Geometry? Measure(IntPtr hwnd)
@@ -373,10 +382,27 @@ internal sealed class WindowTracker : IDisposable
         bool canMax = hasMax && (!hasSysMenu || (style & WS_MAXIMIZEBOX) != 0);
         if (!caption && (!canMin || !canMax)) return null;
 
+        RECT? clientBounds = null;
+        if (clientOverlayApps.Contains(name) && (ex & WS_EX_LAYOUTRTL) == 0 && HasMatchingDpiContext(hwnd))
+        {
+            var origin = new POINT();
+            if (GetClientRect(hwnd, out var client) && ClientToScreen(hwnd, ref origin))
+                clientBounds = ToClientBounds(cover, client, origin);
+        }
+
         return new Geometry(cover, scale, maximized, canMin, canMax,
             CloseOnly: !hasMin && !hasMax,
             CornerRadius: CornerRadius(hwnd, maximized, scale) ,
-            Topmost: (ex & WS_EX_TOPMOST) != 0);
+            Topmost: (ex & WS_EX_TOPMOST) != 0,
+            ClientBounds: clientBounds);
+    }
+
+    internal static RECT? ToClientBounds(RECT cover, RECT client, POINT origin)
+    {
+        var relative = new RECT(cover.Left - origin.X, cover.Top - origin.Y,
+            cover.Right - origin.X, cover.Bottom - origin.Y);
+        return relative.Left >= client.Left && relative.Top >= client.Top &&
+            relative.Right <= client.Right && relative.Bottom <= client.Bottom ? relative : null;
     }
 
     private int CornerRadius(IntPtr hwnd, bool maximized, float scale)

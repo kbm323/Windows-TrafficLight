@@ -27,6 +27,7 @@ internal static class SelfCheck
             Require(Texts.Get("Settings", Texts.CultureFor("en")) == "Settings");
             CheckSettings();
             CheckCaptionMovement();
+            CheckClientOverlay();
             return 0;
         }
         catch (InvalidOperationException)
@@ -74,5 +75,17 @@ internal static class SelfCheck
         Require(key != WindowTracker.ProbeKey.FromFrame(10, 96, true, true, moved, clippedBelow, false));
         clippedBelow.Top += 20;
         Require(key != WindowTracker.ProbeKey.FromFrame(10, 96, false, true, moved, clippedBelow, false));
+    }
+
+    private static void CheckClientOverlay()
+    {
+        var client = new Native.RECT(0, 0, 1000, 700);
+        var attached = WindowTracker.ToClientBounds(
+            new Native.RECT(940, 104, 1098, 140), client, new Native.POINT(100, 100));
+        var translated = WindowTracker.ToClientBounds(
+            new Native.RECT(1140, 154, 1298, 190), client, new Native.POINT(300, 150));
+        Require(attached is { Left: 840, Top: 4, Right: 998, Bottom: 40 } && attached.Equals(translated));
+        Require(WindowTracker.ToClientBounds(
+            new Native.RECT(940, 98, 1098, 140), client, new Native.POINT(100, 100)) == null);
     }
 }
